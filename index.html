@@ -48,10 +48,7 @@
 <section class="page" id="top" data-name="Home">
   <i class="hole" data-tilt="1.2" data-roll="-0.3"><a class="enter" href="#inside" draggable="false"><span>My socials<br>and resume</span><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M96 94C98 52 62 60 14 12"/><path d="M13 34L12 10L35 13"/></svg></a></i>
   <p class="hero-role">Full-stack developer<br>CS &amp; Mathematics<br>Calgary, Canada</p>
-  <div class="title">
-    <h1><button id="name" type="button">Meher<br>Burugula</button></h1>
-    <p class="hint">I wonder what happens if I hold it for more than 5 seconds?</p>
-  </div>
+  <h1><button id="name" type="button">Meher<br>Burugula</button></h1>
   <div class="hero-foot">
     <p>I study Computer Science at the University of Alberta, and I love to create. Every project here is something I built, from the blueprints up.</p>
     <dl>
@@ -76,7 +73,7 @@
     </div>
     <div class="told">
       <div class="prose">
-      <p>I'm a second-year <b>Computer Science and Mathematics</b> student at the University of Alberta. I got into this field to create and to learn. Simple as that.</p>
+      <p>I'm a third-year <b>Computer Science and Mathematics</b> student at the University of Alberta. I got into this field to create and to learn. Simple as that.</p>
       <p>To me, coding is like a complex puzzle: super tricky until you learn how to solve it, and the way you learn is practice, repetition, and creation. I learn programming in class, but that only takes me so far. Everything that's actually stuck came from building: a quant platform trained on <b>122,000+ rows of market data</b>, a neural network written in <b>raw NumPy</b>, no frameworks, only math. Right now I'm exploring <b>autonomous agents and distributed systems</b>, building things that are out of my level, then learning along the way to close the gap. Everything I couldn't do yet is exactly what taught me the most.</p>
       <p>Outside of coding I'm usually playing basketball, reading, or watching anime. Recently I found out I enjoy building stuff based on the things I like, for example an app based around basketball. I believe if you focus on what you like instead of what bores you, you tap into your creative side, and that's what makes you productive.</p>
       </div>
@@ -319,6 +316,7 @@
         <li><a href="https://www.linkedin.com/in/meherb/" target="_blank" rel="noopener"><b>LinkedIn ↗</b><span>meherb</span></a></li>
         <li><a href="mailto:meherarush@gmail.com"><b>Email ↗</b><span>meherarush@gmail.com</span></a></li>
       </ul>
+      <p class="hint">I wonder what happens if I hold the black hole for more than 5 seconds?</p>
     </div>
     <div>
       <h2>Contents</h2>
@@ -329,8 +327,15 @@
 
 <div class="found" role="status"></div>
 
-<div class="cursor" aria-hidden="true"></div>
-<div class="cursor-ring" aria-hidden="true"></div>
+<!-- the mouse pointer: a small star with a comet's tail; over anything you can click, a moon orbits it -->
+<svg class="cursor" aria-hidden="true">
+  <linearGradient id="tail" gradientUnits="userSpaceOnUse"><stop stop-color="#2ee07f" stop-opacity="0"/><stop offset=".6" stop-color="#7df0b2" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity=".9"/></linearGradient>
+  <path class="tail" fill="url(#tail)"/>
+  <g class="star">
+    <g class="orbit"><ellipse rx="22" ry="8.5"/><circle r="2.6"/></g>
+    <path class="glint" d="M0-12C.7-2.1 2.1-.7 12 0C2.1.7.7 2.1 0 12C-.7 2.1-2.1.7-12 0C-2.1-.7-.7-2.1 0-12Z"/>
+  </g>
+</svg>
 
 <script src="universe.js"></script>
 <script src="pager.js"></script>

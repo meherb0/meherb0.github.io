@@ -1,6 +1,6 @@
 /* ============ pages ============
    One section fills the screen at a time and stays whole while you read it. Only moving on
-   (scroll, swipe, arrow keys, the Next button, the dots or the menu) starts a change:
+   (scroll, swipe, arrow keys, the Next button, the line on the right or the menu) starts a change:
    the page is painted onto a sheet, universe.js winds that sheet into the small black hole, and
    the next page settles in, forwards or back. Turning round halfway pulls the old page out again.
    A page taller than the screen scrolls to its end first.
@@ -12,7 +12,7 @@
   let old = 0, fresh = 0, q = 0, way = 0, haste = 1, waiting = null;   // the old page at q 0, the fresh one at q 1; way is where q is heading
   const here = () => way > 0 ? fresh : old;                            // the page you are on, or about to be on
 
-  /* ---------- the way on, and the dots ---------- */
+  /* ---------- the way on, and the line on the right ---------- */
   pages.forEach((page, i) => {
     page.tabIndex = -1;
     const on = pages[i + 1], b = document.createElement('button');
@@ -22,7 +22,7 @@
     page.append(b);
   });
   const rail = document.createElement('div'); rail.className = 'rail';
-  const dots = pages.map((page, i) => {
+  const stops = pages.map((page, i) => {
     const b = document.createElement('button'); b.type = 'button';
     b.innerHTML = `<span>${page.dataset.name}</span>`; b.addEventListener('click', () => go(i));
     rail.append(b); return b;
@@ -32,7 +32,8 @@
   const links = [...document.querySelectorAll('.nav-links a[href^="#"]')];
   function mark(){
     const page = pages[here()], section = page.dataset.nav || (page.dataset.tour ? 'work' : page.id);
-    dots.forEach((d, i) => d.classList.toggle('on', i === here()));
+    rail.style.setProperty('--at', here());
+    stops.forEach((b, i) => b.setAttribute('aria-current', i === here()));
     links.forEach(a => a.classList.toggle('here', a.hash === `#${section}`));
     history.replaceState(null, '', page.id === 'top' ? location.pathname + location.search : `#${page.id}`);
   }

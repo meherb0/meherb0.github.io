@@ -19,7 +19,7 @@
     const all = found.length >= ALL;
     box.classList.toggle('after', after); box.classList.add('on');
     box.innerHTML = all ? '<b>Congrats, you found all my secrets!</b><span>Good luck on your journey.</span>'
-      : `<b>${isNew ? 'Congrats! You unlocked one of my secrets.' : 'You already found this one.'}</b><span>I think there are more secrets...!</span>`;
+      : `<b>${isNew ? 'Congrats! You unlocked one of my secrets.' : 'You already found this one.'}</b><span>I wonder if there are more secrets...</span>`;
     box.insertAdjacentHTML('beforeend', `<small>${found.length} of ${ALL}</small>`);
     clearTimeout(closing);
     if (!after){ closing = setTimeout(close, 7000); return; }
