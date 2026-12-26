@@ -1,0 +1,887 @@
+/* ============ the universe ============
+   One fixed canvas behind every page: stars, a spiral galaxy that feeds a black hole, and a
+   solar system where every project is a planet. The pages say where things rest (their .hole
+   and .planet boxes); pager.js says which page we are on and calls space.draw every frame.
+   When a page changes, its painted sheet is bent and wound into the hole here.
+   Plain WebGL. Shapes are uploaded once; all motion happens in the shaders. */
+(function(){
+  const TAU = Math.PI * 2, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const canvas = document.getElementById('universe');
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
+  if (!gl) return;                                          // no 3D on this device: the pages change plainly
+
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const smooth = (v, a = 0, b = 1) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+  const mix = (a, b, t) => a + (b - a) * t;
+  const zoom = (a, b, t) => Math.exp(mix(Math.log(a), Math.log(b), t));      // even-feeling zoom between two sizes
+  const turnTo = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
+
+  let seed = 7;                                             // seeded, so every visit builds the same universe
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const spread = a => (rnd() - 0.5) * a;
+
+  /* ============ shaders ============ */
+  function build(vertex, fragment, attributes){
+    const program = gl.createProgram();
+    [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, 'precision highp float;' + fragment]].forEach(([type, source]) => {
+      const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      gl.attachShader(program, s);
+    });
+    attributes.forEach((name, i) => gl.bindAttribLocation(program, i, name));
+    gl.linkProgram(program);
+    const u = {};
+    for (let i = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) - 1; i >= 0; i--){
+      const { name } = gl.getActiveUniform(program, i); u[name] = gl.getUniformLocation(program, name);
+    }
+    return { program, u };
+  }
+  /* Screen space everywhere: y runs -1 to 1, x runs -aspect to aspect. */
+  const SCREEN = `
+    attribute vec2 p; uniform float aspect; varying vec2 at;
+    void main(){ at = p * vec2(aspect, 1.0); gl_Position = vec4(p, 0.0, 1.0); }`;
+  const DOT = `
+    varying vec3 tint; varying float alpha;
+    void main(){
+      float r = length(gl_PointCoord - 0.5) * 2.0;
+      float a = min(1.0, smoothstep(0.55, 0.32, r) + pow(max(0.0, 1.0 - r), 2.0) * 0.5) * alpha;
+      gl_FragColor = vec4(tint * a, a);
+    }`;
+  const DITHER = `float dither(){ return (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0; }`;
+
+  /* light bends round a mass: the black hole, and a little round your pointer */
+  const LENS = `vec2 lens(vec2 at, vec2 mass, float pull){
+      vec2 d = at - mass; float r = length(d) + 0.0001;
+      return mass + d / r * (r + sqrt(r * r + 4.0 * pull * pull)) * 0.5;
+    }`;
+
+  const SKY = build(SCREEN, `
+    varying vec2 at; uniform vec2 drift; uniform float lit; uniform sampler2D noise; ${DITHER}
+    void main(){
+      vec2 p = at * 0.21 + drift;
+      p += (texture2D(noise, p * 0.6 + 0.21).rg - 0.5) * 0.13;
+      float a = texture2D(noise, p).r, b = texture2D(noise, p * 1.9 + a * 0.22 + 0.37).g;
+      float gas = smoothstep(0.42, 0.95, a * 0.62 + b * 0.5);
+      vec3 c = mix(vec3(0.036, 0.043, 0.04), vec3(0.15, 0.165, 0.158), b * b) * gas * 0.62;
+      c += vec3(0.0, 0.026, 0.012) * smoothstep(0.5, 0.95, texture2D(noise, p * 0.45 + 0.6).g) * (0.35 + gas);      /* a breath of green */
+      gl_FragColor = vec4((vec3(0.0105, 0.0125, 0.0115) + c * lit) + dither() * 1.6, 1.0);
+    }`, ['p']);
+
+  const STARS = build(`
+    attribute vec4 p; attribute vec2 a;
+    uniform vec2 drift, hole, mouse; uniform float aspect, time, bend, touch, grain, lit;
+    varying vec3 tint; varying float alpha; ${LENS}
+    void main(){
+      vec2 at = (fract(p.xy + drift * p.z) * 2.2 - 1.1) * vec2(aspect, 1.0);
+      at = lens(lens(at, hole, bend), mouse, touch);
+      tint = mix(vec3(0.62, 0.9, 0.74), vec3(1.0), smoothstep(0.0, 0.35, a.y));
+      alpha = (0.72 + 0.28 * sin(time * (0.6 + p.w * 1.7) + p.w * 40.0)) * mix(0.45, 1.0, p.z) * lit;
+      gl_Position = vec4(at / vec2(aspect, 1.0), 0.0, 1.0);
+      gl_PointSize = max(1.6, a.x * grain);
+    }`, DOT, ['p', 'a']);
+
+  /* the galaxy's glow, the accretion disk and the hole itself, all in the plane of the disk */
+  const GALAXY = build(SCREEN, `
+    varying vec2 at; uniform vec2 centre; uniform vec3 e1, e2; uniform sampler2D noise;
+    uniform float size, hole, spin, flow, time, alpha, flare, dim, glow, white, texel; ${DITHER}
+    void main(){
+      vec2 s = (at - centre) / (3.0 * size);
+      vec2 m1 = e1.xy + s * e1.z, m2 = e2.xy + s * e2.z;                      /* where this pixel meets the disk */
+      vec2 d = 3.0 * vec2(s.x * m2.y - s.y * m2.x, m1.x * s.y - m1.y * s.x) / (m1.x * m2.y - m1.y * m2.x);
+      float r = length(d), angle = atan(d.y, d.x), edge = abs(e2.z);
+      vec3 c = vec3(0.0);
+
+      float wind = angle - 4.4 * log(r + 0.12) - spin;
+      vec2 cloud = mat2(cos(spin), -sin(spin), sin(spin), cos(spin)) * d;
+      float dust = texture2D(noise, cloud * 0.62 + 0.5).r, fine = texture2D(noise, cloud * 1.7).g;
+      float arm = pow(0.5 + 0.5 * cos(2.0 * wind), 2.2) + 0.45 * pow(0.5 + 0.5 * cos(2.0 * wind + 2.6), 3.0);
+      float body = exp(-r * 2.5) * smoothstep(1.3, 0.55, r) * (0.12 + arm * (0.25 + 1.25 * dust * fine * 2.0));
+      float bulge = exp(-r * 7.5);
+      c += (mix(vec3(0.1, 0.36, 0.22), vec3(0.86, 0.95, 0.9), smoothstep(0.62, 0.04, r)) * body * 0.9 + vec3(0.94, 1.0, 0.97) * bulge * 0.5);
+
+      vec2 h = (at - centre) / (size * hole); float rs = length(h), rd = r / hole, px = texel / (size * hole);
+      float streak = texture2D(noise, vec2((angle + 1.7 * log(rd + 0.2)) / 6.28318 * 2.0 - time * 0.16, rd * 0.13 + time * 0.04)).g;
+      float ring = smoothstep(1.55, 2.2, rd) * exp(-max(0.0, rd - 2.2) * 0.62);
+      ring *= (0.25 + 2.3 * streak * streak * 1.6) * (1.0 - 0.6 * edge * d.x / (r + 0.0001)) * smoothstep(1.7, 1.1, r);
+      vec3 hot = mix(vec3(0.2, 0.62, 0.4), vec3(0.96, 1.0, 0.98), clamp(1.3 - (rd - 1.9) * 0.3, 0.0, 1.0));
+      float shadow = smoothstep(1.0 + px, 1.0 - px, rs);
+      float front = max(1.0 - shadow, step(d.y, 0.0));                       /* the near half crosses in front of the hole */
+      float wide = max(0.032, px * 0.9);
+      float arc = smoothstep(0.98, 1.1, rs) * exp(-max(0.0, rs - 1.1) * 3.4) * edge * (0.55 + 0.6 * streak);
+      float photon = exp(-pow((rs - 1.03) / wide, 2.0));
+      c *= (1.0 - shadow) * smoothstep(0.9, 2.6, rs);
+      c += (hot * ring * front * 1.05 + vec3(0.93, 1.0, 0.96) * (arc * 0.8 + photon * 0.95) * (1.0 - shadow * 0.7)) * (1.0 + 2.2 * flare * exp(1.0 - max(1.0, rs)));
+      c += vec3(0.86, 1.0, 0.92) * white * (5.0 * exp(-rs * 1.05) + 0.5 * exp(-rs * 0.16));                      /* for a moment, a white hole */
+      c = 1.0 - exp(-c * 1.35 * (1.0 + glow) * mix(1.0, smoothstep(2.6, 0.95, rs) * 0.55 + 0.14, dim));      /* close up it would blind you */
+      float a = max(max(c.r, c.g), max(c.b, shadow));
+      gl_FragColor = vec4(c + dither() * step(0.004, a), a) * alpha;
+    }`, ['p']);
+
+  /* inside the black hole, seen through it from outside: every star drawn out into an arc, and the
+     light from outside bent into a rim. The middle stays dark for the words. */
+  const INSIDE = build(SCREEN, `
+    varying vec2 at; uniform vec2 centre; uniform float aspect, radius, full, time, texel; uniform sampler2D noise; ${DITHER}
+    float hash(float n){ return fract(sin(n * 91.3458) * 47453.5453); }
+    void main(){
+      float rs = length(at - centre) / radius;
+      float zoom = pow(full / radius, 0.62); vec2 shape = vec2(aspect, 1.0), q = (at - centre) * zoom / shape;
+      float e = length(q), a = atan(q.y, q.x) / 6.28318;
+      vec3 c = vec3(0.0);
+      float k = e * 40.0, id = floor(k), off = (fract(k) - 0.5) / 40.0 / (texel * 0.9 * zoom * length(q / shape) / e);   /* every line a pixel wide */
+      for (float i = 0.0; i < 2.0; i++){
+        float h = hash(id + i * 57.0), arc = fract(a + h + time * (0.004 + 0.016 * hash(id + 9.0 + i)));
+        float line = smoothstep(1.0 - 0.05 - 0.22 * hash(id + 21.0 + i), 1.0, arc) * smoothstep(1.0, 0.998, arc);
+        c += mix(vec3(0.24, 0.88, 0.53), vec3(1.0), step(0.3, hash(id + 33.0 + i))) * line * exp(-off * off) * (0.25 + 0.75 * h);
+      }
+      c *= smoothstep(aspect < 1.0 ? 0.9 : 0.62, 1.2, e);
+      float streak = texture2D(noise, vec2(a * 2.0 + 0.35 * log(e + 0.1) - time * 0.012, e * 0.3 - time * 0.008)).g;
+      c += mix(vec3(0.05, 0.3, 0.17), vec3(0.8, 0.98, 0.88), smoothstep(1.0, 1.55, e)) * streak * streak * 1.5 * smoothstep(0.72, 1.5, e);
+      gl_FragColor = vec4(c + dither(), 1.0) * smoothstep(1.0, 0.985, rs);
+    }`, ['p']);
+
+  /* galaxy stars: they stream along the arms and into the hole */
+  const SWARM = build(`
+    attribute vec4 p; attribute vec2 a;
+    uniform vec2 centre; uniform vec3 e1, e2, e3; uniform vec2 mouse; uniform float aspect, size, spin, flow, alpha_, grain, inner, touch, thrown;
+    varying vec3 tint; varying float alpha; ${LENS}
+    void main(){
+      float u = fract(p.x - flow), r = inner + 1.18 * pow(u, 0.92);
+      float angle = p.y + 4.4 * log(r + 0.12) + spin + p.z * (0.25 + 0.5 * exp(-r * 4.0)) ;
+      vec3 q = (e1 * cos(angle) + e2 * sin(angle)) * r + e3 * p.w * (0.02 + 0.09 * exp(-r * 6.0));
+      float near = 3.0 / (3.0 - q.z);
+      vec2 at = lens(centre + q.xy * size * near * (1.0 + thrown * (0.5 + 1.4 * a.x)), mouse, touch);
+      tint = mix(mix(vec3(0.16, 0.84, 0.48), vec3(0.8, 0.86, 0.83), step(0.24, a.x)), vec3(1.0), clamp(step(0.7, a.x) + 0.75 * exp(-r * 5.0), 0.0, 1.0));
+      alpha = alpha_ * smoothstep(0.0, 0.05, u) * smoothstep(1.0, 0.72, u);
+      gl_Position = vec4(at / vec2(aspect, 1.0), 0.0, 1.0);
+      gl_PointSize = max(1.5, grain * a.y * near);
+    }`, DOT, ['p', 'a']);
+
+  /* planets: a shaded ball, then the dots that make it that project */
+  const BALL = build(`
+    attribute vec2 p; uniform vec2 centre; uniform float aspect, radius; varying vec2 q;
+    void main(){ q = p * 1.7; gl_Position = vec4((centre + q * radius) / vec2(aspect, 1.0), 0.0, 1.0); }`, `
+    varying vec2 q; uniform mat3 toLocal; uniform vec3 light, tone; uniform float alpha, texel, banded; uniform sampler2D noise; ${DITHER}
+    void main(){
+      float r = length(q); vec2 side = q / max(r, 0.0001);
+      float air = exp(-max(0.0, r - 1.0) * 8.5) * smoothstep(-0.35, 1.0, dot(side, light.xy)) * smoothstep(1.7, 1.2, r);
+      vec3 c = vec3(0.3, 0.86, 0.56) * air * 0.42; float a = air * 0.42;
+      float disc = smoothstep(1.0 + texel, 1.0 - texel, r);
+      if (disc > 0.0){
+        vec3 n = vec3(q, sqrt(max(0.0, 1.0 - r * r))), l = toLocal * n;
+        vec2 uv = vec2(atan(l.x, l.z) / 6.28318, l.y * 0.5);
+        float rough = texture2D(noise, uv * vec2(2.0, 0.9)).r, band = texture2D(noise, vec2(uv.x * 1.0 + rough * 0.05, uv.y * 2.3 + rough * 0.12)).g;
+        float land = mix(smoothstep(0.35, 0.75, rough), smoothstep(0.25, 0.8, band), banded);
+        float lit = dot(n, light), day = smoothstep(-0.12, 0.95, lit);
+        vec3 ground = mix(tone * 0.16, tone, land) * (0.1 + day * 0.9);
+        ground += vec3(0.62, 1.0, 0.8) * pow(1.0 - n.z, 3.2) * (0.12 + smoothstep(-0.25, 0.7, lit) * 0.55);
+        c = mix(c, ground, disc); a = mix(a, 1.0, disc);
+      }
+      gl_FragColor = vec4(c + dither() * step(0.004, a), a) * alpha;
+    }`, ['p']);
+
+  const MARKS = build(`
+    attribute vec3 p; attribute vec4 a;                       /* shade, size, lit by the sun, on the ring */
+    uniform mat3 body, orbit; uniform vec3 centre, light; uniform vec2 shift;
+    uniform float aspect, radius, alpha_, grain;
+    varying vec3 tint; varying float alpha;
+    void main(){
+      vec3 q = a.w > 0.5 ? orbit * p : body * p;
+      float depth = centre.z - q.z * radius;
+      vec2 at = shift + (centre.xy + q.xy * radius) * 1.7 / depth;
+      float hidden = smoothstep(0.02, -0.05, q.z) * smoothstep(1.0, 0.97, length(q.xy));
+      float lit = mix(1.0, 0.12 + 0.88 * smoothstep(-0.1, 0.8, dot(normalize(q), light)), a.z);
+      float back = mix(0.55, 1.0, smoothstep(-1.4, 0.6, q.z));
+      tint = a.x < 0.0 ? vec3(0.18, 0.88, 0.5) : mix(vec3(0.56, 0.63, 0.59), vec3(1.0), a.x);       /* green, grey to white */
+      alpha = alpha_ * (1.0 - hidden) * back * mix(0.35, 1.0, lit);
+      gl_Position = vec4(at / vec2(aspect, 1.0), 0.0, 1.0);
+      gl_PointSize = max(1.4, grain * a.y * mix(1.0, 0.35 + 0.65 * lit, a.z) * centre.z / depth);
+    }`, DOT, ['p', 'a']);
+
+  const SUN = build(`
+    attribute vec2 p; uniform vec2 centre; uniform float aspect, radius; varying vec2 q;
+    void main(){ q = p * 6.0; gl_Position = vec4((centre + q * radius) / vec2(aspect, 1.0), 0.0, 1.0); }`, `
+    varying vec2 q; uniform float time, alpha; uniform sampler2D noise; ${DITHER}
+    void main(){
+      float r = length(q), angle = atan(q.y, q.x) / 6.28318;
+      float flare = texture2D(noise, vec2(angle * 2.0 + time * 0.01, r * 0.08 - time * 0.03)).r;
+      float core = smoothstep(1.04, 0.9, r), glow = exp(-max(0.0, r - 1.0) * (2.4 - flare * 1.3)) * smoothstep(6.0, 2.6, r);
+      vec3 c = mix(vec3(0.5, 0.95, 0.7) * glow * 0.85, vec3(0.96, 1.0, 0.97), max(core, glow * glow * 0.55));
+      float a = max(core, glow * 0.9);
+      gl_FragColor = vec4(c * a + dither() * step(0.004, a), a) * alpha;
+    }`, ['p']);
+
+  const ORBITS = build(`
+    attribute vec3 p; uniform mat3 view; uniform vec3 centre; uniform vec2 shift; uniform float aspect, alpha_, grain, clear;
+    varying vec3 tint; varying float alpha;
+    void main(){
+      vec3 q = view * p; float depth = centre.z - q.z;
+      tint = vec3(0.72, 0.8, 0.76); alpha = alpha_ * smoothstep(0.4, 1.6, depth) * clamp(9.0 / depth, 0.25, 0.8);
+      gl_Position = vec4((shift + (centre.xy + q.xy) * 1.7 / max(0.05, depth)) / vec2(aspect, 1.0), 0.0, 1.0);
+      alpha *= mix(1.0, smoothstep(-0.12, 0.2, gl_Position.x), clear);      /* no dotted lines behind text */
+      gl_PointSize = grain;
+    }`, DOT, ['p']);
+
+  /* A painted page on a fine net. Leaving, every knot of the net falls along a spiral: the side
+     nearest the hole goes first and turns fastest, so lines of text stretch, bend and wrap into
+     the disk before they are gone. Arriving, it opens outward from the hole and straightens. */
+  const SHEET = build(`
+    attribute vec2 p; uniform vec2 screen, hole; uniform float mouth, tilt, roll, fall, land, room;
+    varying vec2 uv; varying float alpha, heat, down;
+    void main(){
+      uv = p; vec2 d = p * screen - hole;
+      float cr = cos(roll), sr = sin(roll);
+      d = vec2(d.x * cr - d.y * sr, d.x * sr + d.y * cr);                  /* along the disk */
+      float r = length(d) + 0.001, angle = atan(d.y, d.x), late = r / length(max(hole, screen - hole));
+      float u = clamp(fall * 1.95 - late * 0.95, 0.0, 1.0), e = pow(u, 2.3);
+      float r2 = mix(r, mouth * 0.5, e), near = room / (r2 + mouth), was = room / (r + mouth);
+      float turn = 1.5 * log((1.0 + near * near) / (1.0 + was * was));      /* straight in from afar; it circles only where there is room to */
+      float v = 1.0 - pow(1.0 - clamp(land * 1.45 - late * 0.45, 0.0, 1.0), 3.0);
+      r2 *= mix(0.84, 1.0, v); turn += min(0.14, 40.0 / r) * (1.0 - v);
+      d = r2 * vec2(cos(angle + turn), sin(angle + turn));
+      d.y *= mix(1.0, abs(cos(tilt)) + 0.1, smoothstep(0.15, 0.95, e) * smoothstep(3.0, 1.0, r2 / room));
+      d = vec2(d.x * cr + d.y * sr, d.y * cr - d.x * sr);
+      heat = smoothstep(0.25, 0.9, e);
+      alpha = smoothstep(mouth * 0.7, mouth * 1.9, r2) * smoothstep(0.0, 0.75, land);
+      vec2 at = (hole + d) / screen; down = hole.y + d.y;
+      gl_Position = vec4(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0.0, 1.0);
+    }`, `
+    varying vec2 uv; varying float alpha, heat, down; uniform float roof; uniform sampler2D page;
+    void main(){
+      vec4 c = texture2D(page, uv) * smoothstep(roof * 0.72, roof * 1.1, down);       /* never over the menu */
+      gl_FragColor = vec4(mix(c.rgb, vec3(0.72, 1.0, 0.85) * c.a, heat * 0.6), c.a) * alpha;
+    }`, ['p']);
+
+  /* a trail of dots: behind the ball, and glinting behind a shooting star */
+  const COMET = build(`
+    attribute float p; uniform vec2 from, path, bend; uniform float aspect, age, tail, grain, time, glint; varying vec3 tint; varying float alpha;
+    void main(){
+      tint = vec3(0.9, 1.0, 0.95); alpha = 0.85 * pow(1.0 - p, 2.0) * smoothstep(0.0, 0.15, age) * smoothstep(1.0, 0.6, age);
+      alpha *= mix(1.0, 2.2 * pow(0.5 + 0.5 * sin(time * 17.0 + p * 911.0), 3.0), glint);
+      float s = max(0.0, age - p * tail);
+      vec2 at = from + path * s + bend * s * s + vec2(-path.y, path.x) * glint * 0.03 * p * sin(p * 1733.0);
+      gl_Position = vec4(at / vec2(aspect, 1.0), 0.0, 1.0);
+      gl_PointSize = grain * mix(1.0, 0.45, p);
+    }`, DOT, ['p']);
+
+  /* a meteor: a glowing head, a trail that tapers away and, for a shooting star, a sparkle. q is measured in head sizes */
+  const METEOR = build(`
+    attribute vec2 p; uniform vec2 head, dir; uniform float aspect, size, tail; varying vec2 q;
+    void main(){
+      q = vec2(mix(-tail / size, 7.0, p.x * 0.5 + 0.5), p.y * 7.0);
+      gl_Position = vec4((head + (dir * q.x + vec2(-dir.y, dir.x) * q.y) * size) / vec2(aspect, 1.0), 0.0, 1.0);
+    }`, `
+    varying vec2 q; uniform vec2 dir; uniform float size, tail, light, green, spark, solid;
+    void main(){
+      float t = clamp(1.0 + q.x * size / tail, 0.0, 1.0), behind = smoothstep(0.7, -0.3, q.x), w = 0.12 + 0.5 * t * t, far = length(q);
+      float core = exp(-q.y * q.y / (w * w)) * pow(t, 1.7) * behind;
+      float glow = exp(-abs(q.y) * 1.5 / (0.35 + t)) * pow(t, 2.2) * behind * smoothstep(7.0, 3.0, abs(q.y));
+      float ball = (1.6 * exp(-far * far * 1.8) + 0.4 * exp(-far * 0.95)) * smoothstep(7.0, 3.5, far);
+      vec2 s = abs(vec2(q.x * dir.x - q.y * dir.y, q.x * dir.y + q.y * dir.x));
+      float rays = (exp(-s.x * 0.62 - s.y * 7.0) + exp(-s.y * 0.62 - s.x * 7.0)) * smoothstep(7.0, 4.0, far);
+      vec3 c = vec3(1.0) * (core * solid + ball * solid + rays * spark) + mix(vec3(0.8, 0.95, 0.88), vec3(0.24, 1.0, 0.58), green) * glow * 0.5;
+      c = 1.0 - exp(-c * 1.5 * light);
+      gl_FragColor = vec4(c, max(c.r, max(c.g, c.b)));
+    }`, ['p']);
+
+  /* the explosion: light that fills the sky once, a shock front, torn gas behind it */
+  const BLAST = build(SCREEN, `
+    varying vec2 at; uniform vec2 centre; uniform float age, reach; uniform sampler2D noise; ${DITHER}
+    void main(){
+      vec2 d = at - centre; float far = length(d), angle = atan(d.y, d.x) / 6.28318, front = reach * 1.35 * (1.0 - exp(-1.9 * age)) + 0.01, r = far / front;
+      float lit = smoothstep(0.0, 0.34, age) * exp(-max(0.0, age - 0.34) * 3.6);
+      float torn = 0.6 * texture2D(noise, vec2(angle * 2.0, r * 0.3)).r + 0.4 * texture2D(noise, vec2(angle * 7.0 + 0.3, r * 0.5)).g;
+      float shell = exp(-pow((r - 0.86 - 0.34 * (torn - 0.5)) / (0.035 + 0.06 * torn), 2.0)) * exp(-age * 1.7) * smoothstep(0.02, 0.2, age);
+      vec2 cloud = d / (far + 0.0001) * pow(r, 0.45) * 0.62; cloud += (texture2D(noise, cloud * 1.6 + 0.11).rg - 0.5) * 0.16;      /* stretched outwards */
+      float wisp = 1.0 - abs(2.0 * texture2D(noise, cloud + 0.37).g - 1.0), thread = 1.0 - abs(2.0 * texture2D(noise, cloud * 2.6 + 0.71).r - 1.0), puff = texture2D(noise, cloud * 0.8 + 0.2).r;
+      float gas = (pow(wisp, 4.0) * puff + 0.7 * pow(thread, 5.0) * puff + 0.35 * puff * puff) * 1.3 * smoothstep(1.0, 0.5, r + 0.3 * (torn - 0.5)) * smoothstep(0.15, 0.6, age) * (1.0 - smoothstep(0.7, 2.6, age));
+      float beams = pow(texture2D(noise, vec2(angle * 2.0 + 0.2, 0.13)).g * (0.5 + texture2D(noise, vec2(angle * 9.0, 0.61)).r), 3.0) * exp(-r * 1.4) * lit;
+      vec3 c = vec3(1.0) * lit * (2.8 * exp(-far * far / (0.03 + front * front * 0.22)) + 0.3) + vec3(0.8, 1.0, 0.9) * (shell * 1.7 + beams * 1.6);
+      c += mix(vec3(0.03, 0.62, 0.3), vec3(0.8, 1.0, 0.9), pow(wisp, 9.0) * smoothstep(0.9, 0.2, r)) * gas * 0.95;
+      c = 1.0 - exp(-c * 1.3); float a = max(c.r, max(c.g, c.b));
+      gl_FragColor = vec4(c + dither() * step(0.004, a), a);
+    }`, ['p']);
+
+  /* sparks drawn out into lines, thrown from a point or falling back to it */
+  const STREAKS = build(`
+    attribute vec4 p; uniform vec2 centre; uniform float aspect, age, reach, stretch, swirl, light; varying vec3 tint; varying float alpha;
+    void main(){
+      float t = max(0.0, age - stretch * p.w), r = reach * 1.5 * p.y * (1.0 - exp(-1.7 * t)), angle = p.x + swirl * t / (0.35 + p.y);
+      tint = mix(vec3(0.3, 0.95, 0.58), vec3(1.0), step(0.4, p.z)); alpha = light * (1.0 - p.w) * (0.35 + 0.65 * fract(p.z * 7.0));
+      gl_Position = vec4((centre + vec2(cos(angle), sin(angle)) * r) / vec2(aspect, 1.0), 0.0, 1.0);
+    }`, 'varying vec3 tint; varying float alpha; void main(){ gl_FragColor = vec4(tint, 1.0) * alpha; }', ['p']);
+
+  /* the page in pieces, each thrown when the shock front reaches it */
+  const SHARDS = build(`
+    attribute vec2 p, a; uniform vec2 centre; uniform float aspect, age; varying vec2 uv; varying float alpha, heat;
+    void main(){
+      uv = p; vec2 wide = vec2(2.0 * aspect, -2.0), c = (a - 0.5) * wide, d = c - centre;
+      float chance = fract(sin(dot(a, vec2(127.1, 311.7))) * 43758.5453), other = fract(chance * 57.31), far = length(d);
+      float t = max(0.0, age - 0.12 - far * 0.17), spin = (other - 0.5) * 11.0 * t, k = 1.0 - 0.6 * smoothstep(0.0, 1.2, t);
+      vec2 e = (p - a) * wide * k; e.x *= cos(chance * 9.0 * t);
+      vec2 at = c + vec2(e.x * cos(spin) - e.y * sin(spin), e.x * sin(spin) + e.y * cos(spin));
+      at += (d / (far + 0.05) + (vec2(chance, other) - 0.5) * 0.7) * (1.6 + 2.4 * other) * (1.0 - exp(-1.3 * t));
+      alpha = 1.0 - smoothstep(0.35, 1.25, t); heat = smoothstep(0.0, 0.2, t);
+      gl_Position = vec4(at / vec2(aspect, 1.0), 0.0, 1.0);
+    }`, `
+    varying vec2 uv; varying float alpha, heat; uniform sampler2D page;
+    void main(){ vec4 c = texture2D(page, uv); gl_FragColor = vec4(mix(c.rgb, vec3(0.85, 1.0, 0.92) * c.a, heat * 0.7), c.a) * alpha; }`, ['p', 'a']);
+
+  /* a puff of sparks */
+  const SPARKS = build(`
+    attribute vec4 p; uniform vec2 centre; uniform float aspect, age, reach, grain; varying vec3 tint; varying float alpha;
+    void main(){
+      tint = mix(vec3(0.3, 0.95, 0.58), vec3(1.0), step(0.45, p.w)); alpha = pow(max(0.0, 1.0 - age), 1.6);
+      vec2 at = centre + vec2(cos(p.x), sin(p.x)) * reach * p.y * (1.0 - exp(-4.0 * age));
+      gl_Position = vec4(at / vec2(aspect, 1.0), 0.0, 1.0); gl_PointSize = grain * p.z * (1.0 - 0.5 * age);
+    }`, DOT, ['p']);
+
+  /* a glowing green basketball: a sphere with its two great seams and two side seams */
+  const HOOP = build(`
+    attribute vec2 p; uniform vec2 centre; uniform float aspect, radius; varying vec2 q;
+    void main(){ q = p * 2.4; gl_Position = vec4((centre + q * radius) / vec2(aspect, 1.0), 0.0, 1.0); }`, `
+    varying vec2 q; uniform mat3 toLocal; uniform float px;
+    void main(){
+      float r = length(q); vec3 n = vec3(q, sqrt(max(0.0, 1.0 - r * r))), l = toLocal * n;
+      float seam = min(min(abs(l.x), abs(l.y)), abs(abs(l.x) - 0.42 - 0.52 * l.y * l.y) * 0.8);
+      float light = 0.35 + 0.75 * max(0.0, dot(n, normalize(vec3(-0.5, 0.65, 0.6)))), ball = smoothstep(1.0, 1.0 - 2.0 * px, r);
+      vec3 c = mix(vec3(0.04, 0.5, 0.24) * light + vec3(0.12, 0.6, 0.34) * pow(r, 5.0), vec3(0.95, 1.0, 0.97), smoothstep(0.034 + px, 0.034 - px, seam)) * ball;
+      float halo = exp(-max(0.0, r - 1.0) * 3.4) * smoothstep(2.4, 1.6, r) * (1.0 - ball) * 0.75;
+      gl_FragColor = vec4(c + vec3(0.18, 0.88, 0.5) * halo, max(ball, halo * 0.5));
+    }`, ['p']);
+
+  /* clovers that peel off the ball, spin, shrink and fade; the last ones follow it into the hole.
+     Each quad knows when it leaves the ball: p is its corner, a is that moment and two chances. */
+  const CLOVERS = build(`
+    attribute vec2 p; attribute vec3 a; uniform vec2 from, path, bend, hole; uniform float aspect, age, size; varying vec2 q; varying float alpha, tone;
+    void main(){
+      float t = max(0.0, age - a.x), life = clamp(t / 0.62, 0.0, 1.0), pull = smoothstep(0.62, 0.86, a.x) * smoothstep(0.05, 0.5, t);
+      vec2 at = from + path * a.x + bend * a.x * a.x, along = path + 2.0 * bend * a.x, side = normalize(vec2(-along.y, along.x)) * (a.y - 0.5);
+      at += (along * 0.1 + side * 0.62) * (1.0 - exp(-4.0 * t)) - vec2(0.0, 0.55 * t * t);
+      at = mix(at, hole, pull * pull);
+      float turn = a.z * 6.283 + (a.y - 0.5) * 9.0 * t, k = size * (0.65 + 0.6 * a.z) * smoothstep(0.0, 0.07, t) * (1.0 - 0.6 * life) * (1.0 - 0.85 * pull);
+      vec2 e = p * vec2(0.55 + 0.45 * abs(cos(a.y * 9.0 + t * 5.0)), 1.0);                       /* they tumble a little */
+      at += vec2(e.x * cos(turn) - e.y * sin(turn), e.x * sin(turn) + e.y * cos(turn)) * k;
+      q = p; tone = a.z; alpha = 1.0 - smoothstep(0.55, 1.0, life);
+      gl_Position = vec4(at / vec2(aspect, 1.0), 0.0, 1.0);
+    }`, `
+    varying vec2 q; varying float alpha, tone;
+    void main(){
+      vec2 s = q * 1.5; float r = length(s), turn = mod(atan(s.y, s.x), 1.570796) - 0.785398;                 /* four leaves, one drawn */
+      vec2 leaf = r * vec2(abs(sin(turn)), cos(turn));
+      float edge = max(0.27 - length(leaf - vec2(0.2, 0.62)), min(0.86 * leaf.y - leaf.x, 0.62 - leaf.y) * 0.75);      /* a heart: a round top on a wedge */
+      float stem = 0.05 - abs(s.x - 0.16 * s.y * s.y); stem = min(stem, min(-s.y, 1.12 + s.y));
+      float shape = smoothstep(-0.015, 0.03, max(edge, stem)), vein = smoothstep(0.035, 0.0, leaf.x) * smoothstep(0.1, 0.3, leaf.y) * smoothstep(0.62, 0.45, leaf.y);
+      vec3 c = mix(vec3(0.05, 0.5, 0.25), vec3(0.2, 0.92, 0.52), smoothstep(0.0, 0.16, edge) * 0.6 + tone * 0.3) + vec3(0.5, 0.9, 0.65) * vein * 0.45;
+      float halo = exp(-max(0.0, r - 0.45) * 3.2) * smoothstep(1.5, 0.8, r) * (1.0 - shape) * 0.42;
+      gl_FragColor = vec4(c * shape + vec3(0.18, 0.88, 0.5) * halo, max(shape, halo * 0.5)) * alpha;
+    }`, ['p', 'a']);
+
+  /* ============ shapes, uploaded once ============ */
+  const upload = (data, stride) => {
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+    return { buffer, count: data.length / stride };
+  };
+  function use(shader, mesh, ...sizes){                     // sizes: floats per attribute
+    gl.useProgram(shader.program); gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buffer);
+    const stride = sizes.reduce((a, b) => a + b) * 4; let offset = 0;
+    [0, 1].forEach(i => sizes[i] ? gl.enableVertexAttribArray(i) : gl.disableVertexAttribArray(i));
+    sizes.forEach((n, i) => { gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride, offset); offset += n * 4; });
+    return shader.u;
+  }
+  const phone = Math.min(screen.width, screen.height) < 700;
+  const screenMesh = upload([-1, -1, 3, -1, -1, 3], 2), quad = upload([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1], 2);
+
+  const starMesh = upload(Array.from({ length: phone ? 900 : 2600 }, () => {
+    const near = Math.pow(rnd(), 2.2);
+    return [rnd(), rnd(), 0.25 + near * 0.75, rnd(), 0.75 + near * near * 2.1 + (rnd() < 0.015 ? 2.4 : 0), rnd()];
+  }).flat(), 6);
+
+  const swarmMesh = upload(Array.from({ length: phone ? 6000 : 13000 }, (_, i) => {
+    const side = i % 3 === 0 ? 1.3 : 0, loose = (rnd() + rnd() + rnd() - 1.5) * (i % 7 ? 1.1 : 3);
+    return [rnd(), (i % 2) * Math.PI + side, loose, spread(2), rnd(), 0.55 + Math.pow(rnd(), 6) * 2.6];
+  }).flat(), 6);
+
+  /* ---------- the five planets ---------- */
+  const globe = (count, keep = () => true) => {             // even dots over a planet's skin
+    const out = [];
+    for (let i = 0; i < count; i++){
+      const y = 1 - 2 * (i + 0.5) / count, r = Math.sqrt(1 - y * y), a = i * 2.399963;
+      const d = [r * Math.cos(a), y, r * Math.sin(a)];
+      if (keep(d)) out.push([...d.map(v => v * 1.003), 0, 0.72, 1, 0]);
+    }
+    return out;
+  };
+  const around = (a, r, y) => [r * Math.sin(a), y, r * Math.cos(a)];
+
+  function candles(){                                       // Vestr: a ring of candlesticks
+    const out = globe(2600), COUNT = 40; let price = 0;
+    for (let b = 0; b < COUNT; b++){
+      const open = price; price = price * 0.86 + spread(0.5) + 0.02;
+      const lo = Math.min(open, price) - 0.02, hi = Math.max(open, price) + 0.02, up = price > open, a = b / COUNT * TAU;
+      const dot = (across, y, size) => out.push([...around(a + across, 1.62, y), up ? -1 : 1, size, 0, 1]);
+      const rows = Math.max(2, Math.round((hi - lo) / 0.028));
+      for (let k = 0; k <= rows; k++) [-0.036, -0.018, 0, 0.018, 0.036].forEach(across => dot(across, mix(lo, hi, k / rows), 0.85));
+      for (let y = 0.03; y < 0.16; y += 0.024){ dot(0, hi + y, 0.6); dot(0, lo - y, 0.6); }
+    }
+    return out;
+  }
+  function graph(){                                         // Atlas: 1 + 12 + 90 + 660 = 763 linked nodes
+    const out = [], nodes = [];
+    const level = (count, parents) => {
+      for (let i = 0; i < count; i++){
+        const y = 1 - 2 * (i + 0.5) / count, r = Math.sqrt(1 - y * y), a = i * 2.399963 + count;
+        const d = [r * Math.cos(a), y, r * Math.sin(a)], near = n => d[0] * n.d[0] + d[1] * n.d[1] + d[2] * n.d[2];
+        nodes.push({ d, up: parents.reduce((best, n) => near(n) > near(best) ? n : best, parents[0]) });
+      }
+    };
+    nodes.push({ d: [0.2, 0.62, 0.76], up: null }); level(12, [nodes[0]]); level(90, nodes.slice(1, 13)); level(660, nodes.slice(13, 103));
+    nodes.forEach((n, i) => {
+      const size = i === 0 ? 3.6 : i < 13 ? 2.9 : i < 103 ? 1.7 : 1;
+      out.push([...n.d.map(v => v * 1.02), i === 0 ? -1 : i < 103 ? 1 : 0.2, size, 0, 0]);
+      if (!n.up) return;
+      const steps = i < 13 ? 26 : i < 103 ? 12 : 6;
+      for (let k = 1; k < steps; k++){                      // links hug the globe
+        const t = k / steps, v = n.d.map((x, j) => mix(x, n.up.d[j], t)), l = Math.hypot(...v), lift = 1.01 + (i < 13 ? 0.16 : 0.03) * Math.sin(t * Math.PI);
+        out.push([...v.map(x => x / l * lift), i < 13 ? 1 : 0, 0.42, 0, 0]);
+      }
+    });
+    return out;
+  }
+  function digit(){                                         // Digit Brain: a 28 x 28 zero, drawn the way MNIST stores one
+    const out = globe(2600, d => !(d[2] > 0 && Math.abs(d[0]) < 0.8 && Math.abs(d[1]) < 0.8));
+    for (let i = 0; i < 784; i++){
+      const x = (i % 28 - 13.5) / 28, y = (13.5 - Math.floor(i / 28)) / 28, u = x - y * 0.12;
+      const ink = clamp(1.4 - Math.abs(Math.hypot(u / 0.24, y / 0.36) - 1) * 0.3 / 0.066);
+      for (let k = 0; k < 4; k++){
+        const lon = (x + (k % 2 - 0.5) * 0.0165) * 1.75, lat = (y + ((k >> 1) - 0.5) * 0.0165) * 1.75, r = 1.01 + ink * 0.09;
+        out.push([r * Math.cos(lat) * Math.sin(lon), r * Math.sin(lat), r * Math.cos(lat) * Math.cos(lon), ink > 0.4 ? 1 : 0, 0.42 + ink * 0.62, 0, 0]);
+      }
+    }
+    return out;
+  }
+  function loop(){                                          // MB.ai: a coil that never stops: pick, act, read, repeat
+    const out = globe(2600), TURNS = 26;
+    for (let i = 0; i < 3000; i++){
+      const strand = i % 2, a = i / 3000 * TAU, turn = a * TURNS + (strand ? 0 : Math.PI), r = 0.17;
+      out.push([...around(a, 1.62 + r * Math.cos(turn), r * Math.sin(turn)), strand || -1, strand ? 0.95 : 0.75, 0, 1]);
+    }
+    return out;
+  }
+  function cluster(){                                       // Mini Redis: one leader, four followers, all linked
+    const out = globe(2600);
+    const OUT = 1.42;                                      // how far out they circle: any wider and they cross the words
+    for (let m = 0; m < 4; m++){
+      const c = around(m / 4 * TAU + 0.5, OUT, 0);
+      for (let i = 0; i < 520; i++){
+        const y = 1 - 2 * (i + 0.5) / 520, r = Math.sqrt(1 - y * y), a = i * 2.399963;
+        out.push([c[0] + 0.17 * r * Math.cos(a), 0.17 * y, c[2] + 0.17 * r * Math.sin(a), i % 4 ? -1 : 1, 0.62, 0, 1]);
+      }
+      for (let i = 0; i < 26; i++){ const t = 0.72 + i / 26 * 0.15; out.push([c[0] * t, 0, c[2] * t, 1, 0.6, 0, 1]); }
+      for (let i = 0; i < 60; i++) out.push([...around(m / 4 * TAU + 0.5 + 0.13 + i / 60 * (TAU / 4 - 0.26), OUT, 0), 0, 0.42, 0, 1]);
+    }
+    return out;
+  }
+  const shuffle = list => { for (let i = list.length - 1; i > 0; i--){ const j = Math.floor(rnd() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } return list; };
+  const planet = (marks, orbit, angle, size, tone, lean, more) =>
+    ({ mesh: upload(shuffle(marks).flat(), 7), orbit, angle, size, tone, lean, banded: 0, turn: 0.12, ring: 0.1, sway: 0, ...more });
+  const planets = [
+    planet(candles(), 3.4, 0.4, 0.42, [0.2, 0.225, 0.21], [0.34, -0.2], { banded: 1 }),
+    planet(graph(), 5.4, 2.5, 0.5, [0.07, 0.08, 0.075], [0.1, 0.16], {}),
+    planet(digit(), 7.6, 4.3, 0.56, [0.16, 0.18, 0.17], [-0.16, 0], { turn: 0, sway: 0.15 }),
+    planet(loop(), 9.8, 0.2, 0.54, [0.4, 0.43, 0.415], [0.42, 0.26], { banded: 1, ring: 0.16 }),
+    planet(cluster(), 12, 3.2, 0.6, [0.24, 0.27, 0.255], [0.36, -0.16], { ring: 0.2 })
+  ];
+  const orbitMesh = upload(planets.flatMap(({ orbit }) => {
+    const n = Math.round(orbit * 62); return Array.from({ length: n }, (_, i) => around(i / n * TAU, orbit, 0)).flat();
+  }), 3);
+
+  /* ---------- one tiling noise texture feeds every cloud ---------- */
+  (function(){
+    const S = 256, grids = [];
+    const layer = salt => {
+      const out = new Float32Array(S * S);
+      for (let o = 0, cells = 5, amp = 0.5; o < 5; o++, cells *= 2, amp *= 0.5){
+        const g = Array.from({ length: cells * cells }, rnd);
+        for (let y = 0; y < S; y++) for (let x = 0; x < S; x++){
+          const fx = x / S * cells, fy = y / S * cells, ix = fx | 0, iy = fy | 0, tx = smooth(fx - ix), ty = smooth(fy - iy);
+          const at = (a, b) => g[(b % cells) * cells + a % cells];
+          out[y * S + x] += amp * mix(mix(at(ix, iy), at(ix + 1, iy), tx), mix(at(ix, iy + 1), at(ix + 1, iy + 1), tx), ty);
+        }
+      }
+      return out;
+    };
+    const a = layer(), b = layer(), bytes = new Uint8Array(S * S * 4);
+    const level = v => clamp((v - 0.22) / 0.52) * 255;
+    for (let i = 0; i < S * S; i++) bytes.set([level(a[i]), level(b[i]), 0, 255], i * 4);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, S, S, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);     // no mipmaps: they draw a seam where angles wrap
+  })();
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+  /* ---------- the net for page sheets, and the two sheets ---------- */
+  const NET = phone ? [56, 110] : [150, 96], net = upload(Array.from({ length: (NET[0] + 1) * (NET[1] + 1) }, (_, i) => [i % (NET[0] + 1) / NET[0], Math.floor(i / (NET[0] + 1)) / NET[1]]).flat(), 2);
+  const weave = new Uint16Array(NET[0] * NET[1] * 6);
+  for (let y = 0, k = 0; y < NET[1]; y++) for (let x = 0; x < NET[0]; x++, k += 6){
+    const a = y * (NET[0] + 1) + x, b = a + NET[0] + 1; weave.set([a, a + 1, b, a + 1, b + 1, b], k);
+  }
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, weave, gl.STATIC_DRAW);
+  const sheets = [0, 1].map(() => {
+    const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  });
+  const trail = upload(Array.from({ length: 180 }, (_, i) => i / 179), 1);
+  const dust = upload(Array.from({ length: 110 }, () => [rnd() * TAU, 0.25 + rnd() * 0.75, 0.5 + rnd(), rnd()]).flat(), 4);
+
+  const bunch = upload(Array.from({ length: 24 }, (_, i) => { const a = [0.1 + 0.86 * i / 23, i % 2 ? rnd() * 0.4 : 0.6 + rnd() * 0.4, rnd()]; return [[-1, -1], [1, -1], [-1, 1], [1, -1], [1, 1], [-1, 1]].map(p => [...p, ...a]); }).flat(2), 5);
+  const splinters = upload(Array.from({ length: phone ? 1000 : 2200 }, () => { const s = [rnd() * TAU, 0.08 + Math.pow(rnd(), 1.4) * 0.92, rnd()]; return [...s, 0, ...s, 1]; }).flat(), 4);
+  const CUT = phone ? [38, 76] : [88, 54], pieces = upload(Array.from({ length: CUT[0] * CUT[1] }, (_, i) => {
+    const x = i % CUT[0], y = Math.floor(i / CUT[0]);
+    return [[0, 0], [1, 0], [0, 1], [1, 0], [1, 1], [0, 1]].map(([a, b]) => [(x + a) / CUT[0], (y + b) / CUT[1], (x + 0.5) / CUT[0], (y + 0.5) / CUT[1]]);
+  }).flat(2), 4);
+
+  /* ============ what the camera sees on each page ============ */
+  let W, H, dpr, aspect, wide, time = 0, spin = 0.6, flow = 0, drag = null, thrown = 0;
+  const lean = { x: 0, y: 0, tx: 0, ty: 0 }, mouse = { x: 9, y: 9, touch: 0, on: 0 };
+  let star = null, nextStar = 14, meteors = [], ball = null, clovers = null, sparks = null, pressed = false, held = 0;     // held: 0 to 1 while someone holds the hole down
+  let blast = null;                                         // the explosion: seconds since it went off, and since it was asked back (null until then)
+
+  function resize(){                                       // checked every frame
+    const w = innerWidth, h = canvas.clientHeight;
+    if (w === W && h === H) return;                          // phone toolbars sliding away change nothing here
+    W = w; H = h; dpr = Math.min(2, devicePixelRatio); aspect = W / H; wide = W > 900;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    gl.viewport(0, 0, canvas.width, canvas.height);
+  }
+  const door = document.querySelector('.enter'); let called = 0;                     // the way into the hole, and how much it is calling
+  resize();                                                 // the pointer can move before the first frame
+
+  /* a box on the page, in screen space */
+  function spot(box){
+    const r = box.getBoundingClientRect();
+    return { x: ((r.left + r.width / 2) / W * 2 - 1) * aspect, y: 1 - (r.top + r.height / 2) / H * 2, size: r.width / H };
+  }
+  function holeOf(page){ const box = page.querySelector('.hole'); return { ...spot(box), tilt: +box.dataset.tilt, roll: +box.dataset.roll }; }
+
+  /* the black hole stays small and still while the page goes in; once that is gone it glides to its next place */
+  function placeGalaxy({ old, fresh, q, dive }){
+    const a = holeOf(old), b = holeOf(fresh), t = smooth(q, 0.53, 0.75), g = { size: zoom(a.size, b.size, t) };
+    a.y -= old.scrollTop / H * 2 * smooth(q, 0, 0.2);                                // scrolled out of sight, it comes back for the page
+    for (const k of ['x', 'y', 'tilt', 'roll']) g[k] = mix(a[k], b[k], t);
+    g.hole = mix(0.15, 0.075, smooth(g.size, 0.12, 0.6));
+    g.dim = smooth(dive, 0.12, 0.42); g.tilt *= 1 - smooth(dive, 0, 0.5);                                              // diving in, the view swings over the disk and drops straight down
+    g.feast = smooth(q, 0, 0.3) * (1 - smooth(q, 0.54, 0.76));                       // how hard it pulls
+    g.flare = smooth(q, 0.38, 0.55) * (1 - smooth(q, 0.57, 0.74)) + called * 0.3;   // the ring lights up as the last of the page goes in, and to be clicked
+    const breath = (0.5 - 0.5 * Math.cos(time * 1.9)) * mix(0.4, 1, clamp(called / 0.6)) * (1 - g.feast) * (1 - smooth(dive, 0, 0.15));   // a slow pulse, loudest on the first page, held while pages move
+    g.hole *= 1 + 0.12 * breath; g.glow = 0.45 * breath; g.flare += 0.5 * breath;
+    /* held down it strains and shakes */
+    g.flare += held * held * 5 + (sparks?.swish ? 1.6 * (1 - sparks.age) : 0); g.glow += held * held * 3;
+    g.x += held * held * 0.011 * Math.sin(time * 41); g.y += held * held * 0.011 * Math.sin(time * 53);
+    g.hole *= 1 - 0.3 * held;
+    /* the explosion throws everything out, and leaves nothing; asked back, it all falls in and the ring lights again */
+    Object.assign(g, { white: 0, fling: 0, disk: 1, swarm: 1, empty: 0 });
+    if (blast?.back === null){
+      const t = blast.out;
+      Object.assign(g, { white: smooth(t, 0, 0.3), fling: 7 * (1 - Math.exp(-1.4 * Math.max(0, t - 0.1))), disk: 1 - smooth(t, 0.4, 1.1), swarm: 1 - smooth(t, 0.9, 2.2), empty: smooth(t, 0.12, 1.5) });
+    } else if (blast){
+      const t = blast.back;
+      Object.assign(g, { fling: 7 * (1 - smooth(t, 0, 1.9)) ** 2, disk: smooth(t, 1, 1.9), swarm: smooth(t, 0, 0.7), empty: 1 - smooth(t, 0.3, 2.1) });
+      g.hole *= mix(0.05, 1, smooth(t, 1.1, 2)); g.flare += 3 * smooth(t, 1.2, 1.9) * (1 - smooth(t, 1.9, 3));
+    }
+    return g;
+  }
+
+  /* the camera flies from an overview of the system to each planet in turn */
+  const tour = [...document.querySelectorAll('[data-tour]')];
+  const angleOf = o => o.angle + time * 0.35 / o.orbit;
+  function station(i){
+    const { x, y, size } = spot(tour[i].querySelector('.planet'));
+    if (!i) return { at: [0, 0, 0], far: (wide ? 10.4 : 13) * 1.7 / size, yaw: 0.5, pitch: wide ? 0.44 : 0.66, x, y };
+    const o = planets[i - 1], a = angleOf(o);
+    return { at: around(a, o.orbit, 0), far: o.size * 1.7 / size, yaw: a + Math.PI + 0.95, pitch: 0.2, x, y };
+  }
+  function flight(s){
+    const i = Math.min(planets.length - 1, Math.floor(s)), e = s - i, a = station(i), b = station(i + 1);
+    return {
+      at: a.at.map((v, k) => mix(v, b.at[k], e)), far: zoom(a.far, b.far, e) * (1 + (i ? 2.2 : 0) * Math.sin(Math.PI * e) ** 2),
+      yaw: turnTo(a.yaw, b.yaw, e), pitch: mix(a.pitch, b.pitch, e) + (i ? 0.22 : 0) * Math.sin(Math.PI * e), x: mix(a.x, b.x, e), y: mix(a.y, b.y, e)
+    };
+  }
+
+  /* ---------- 3 x 3 matrices, stored by column ---------- */
+  const times = (m, n) => [0, 1, 2].flatMap(c => [0, 1, 2].map(r => m[r] * n[c * 3] + m[r + 3] * n[c * 3 + 1] + m[r + 6] * n[c * 3 + 2]));
+  const flip = m => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
+  const apply = (m, v) => [0, 1, 2].map(r => m[r] * v[0] + m[r + 3] * v[1] + m[r + 6] * v[2]);
+  const aboutY = a => [Math.cos(a), 0, -Math.sin(a), 0, 1, 0, Math.sin(a), 0, Math.cos(a)];
+  const aboutX = a => [1, 0, 0, 0, Math.cos(a), Math.sin(a), 0, -Math.sin(a), Math.cos(a)];
+  const aboutZ = a => [Math.cos(a), Math.sin(a), 0, -Math.sin(a), Math.cos(a), 0, 0, 0, 1];
+
+  /* ============ drawing ============ */
+  function drawSystem(cam, alpha, stop, feast){
+    const view = times(aboutX(cam.pitch), aboutY(-cam.yaw)), shift = [cam.x, cam.y];
+    const place = w => { const v = apply(view, w.map((k, i) => k - cam.at[i])); return [v[0], v[1], cam.far - v[2]]; };
+    const sun = place([0, 0, 0]);
+
+    let u = use(ORBITS, orbitMesh, 3);
+    gl.uniformMatrix3fv(u.view, false, view); gl.uniform3fv(u.centre, sun); gl.uniform2fv(u.shift, shift);
+    gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.alpha_, alpha * 0.8); gl.uniform1f(u.grain, 2.1 * dpr); gl.uniform1f(u.clear, wide ? smooth(stop, 0.5, 1) : 0);
+    gl.drawArrays(gl.POINTS, 0, orbitMesh.count);
+
+    const things = planets.map((o, i) => ({ o, i, at: place(around(angleOf(o), o.orbit, 0)) })).concat({ at: sun });
+    things.filter(t => t.at[2] > 0.3).sort((a, b) => b.at[2] - a.at[2]).forEach(({ o, i, at }) => {
+      const x = shift[0] + at[0] * 1.7 / at[2], y = shift[1] + at[1] * 1.7 / at[2];
+      if (!o){
+        const up = 1 - smooth(stop, 0.02, 0.2);             // it belongs to the overview: between planets it would flash past the words
+        if (up < 0.02) return;
+        u = use(SUN, quad, 2);
+        gl.uniform2f(u.centre, x, y); gl.uniform1f(u.radius, Math.min(0.17, 0.85 * 1.7 / at[2]) * up * alpha * (1 - feast)); gl.uniform1f(u.aspect, aspect);
+        gl.uniform1f(u.time, time); gl.uniform1f(u.alpha, 1);
+        gl.drawArrays(gl.TRIANGLES, 0, 6); return;
+      }
+      const size = o.size * mix(1.9, 1, smooth(stop)), r = size * 1.7 / at[2];   // easier to spot from far away
+      if (Math.abs(x) - r * 2.2 > aspect || Math.abs(y) - r * 2.2 > 1) return;
+      const seen = alpha * (1 - smooth(stop, 0, 0.35) * smooth(Math.abs(stop - i - 1), 0.3, 0.6));      // on a project's page, only its own planet
+      if (seen < 0.01) return;
+      const a = angleOf(o), facing = times(times(view, aboutY(a + Math.PI + 0.95)), times(aboutX(o.lean[0]), aboutZ(o.lean[1])));
+      const body = times(facing, aboutY(o.sway * Math.sin(time * 0.55) + lean.x * 0.12 + time * o.turn)), orbit = times(facing, aboutY(time * o.ring));
+      const light = apply(view, around(a + Math.PI, 1, 0));
+
+      u = use(BALL, quad, 2);
+      gl.uniform2f(u.centre, x, y); gl.uniform1f(u.radius, r); gl.uniform1f(u.aspect, aspect);
+      gl.uniformMatrix3fv(u.toLocal, false, flip(body)); gl.uniform3fv(u.light, light); gl.uniform3fv(u.tone, o.tone);
+      gl.uniform1f(u.banded, o.banded); gl.uniform1f(u.alpha, seen); gl.uniform1f(u.texel, 2 / (r * H * dpr));
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+      const px = r * H / 2 * dpr;
+      if (px < 7) return;
+      u = use(MARKS, o.mesh, 3, 4);
+      gl.uniformMatrix3fv(u.body, false, body); gl.uniformMatrix3fv(u.orbit, false, orbit);
+      gl.uniform3fv(u.centre, at); gl.uniform3fv(u.light, light); gl.uniform2fv(u.shift, shift);
+      gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.radius, size); gl.uniform1f(u.alpha_, seen); gl.uniform1f(u.grain, px * 0.036);
+      gl.drawArrays(gl.POINTS, 0, Math.round(o.mesh.count * clamp(px / 90, 0.12, 1)));
+    });
+  }
+
+  function drawGalaxy(g){
+    const ct = Math.cos(g.tilt + lean.y * 0.1), st = Math.sin(g.tilt + lean.y * 0.1), cr = Math.cos(g.roll + lean.x * 0.06), sr = Math.sin(g.roll + lean.x * 0.06);
+    const e1 = [cr, sr, 0], e2 = [-sr * ct, cr * ct, -st], e3 = [sr * st, -cr * st, -ct];
+    const px = g.size * H / 2 * dpr, reach = px * (1.75 + 12 * g.white);
+    const cx = (g.x / aspect + 1) * canvas.width / 2, cy = (g.y + 1) * canvas.height / 2;
+
+    gl.enable(gl.SCISSOR_TEST);
+    const left = Math.max(0, Math.floor(cx - reach)), low = Math.max(0, Math.floor(cy - reach));
+    gl.scissor(left, low, Math.max(0, Math.ceil(Math.min(canvas.width, cx + reach)) - left), Math.max(0, Math.ceil(Math.min(canvas.height, cy + reach)) - low));
+    let u = use(GALAXY, screenMesh, 2);
+    gl.uniform2f(u.centre, g.x, g.y); gl.uniform3fv(u.e1, e1); gl.uniform3fv(u.e2, e2);
+    for (const [k, v] of Object.entries({ aspect, size: g.size, hole: g.hole, spin, time, alpha: g.disk, flare: g.flare, dim: g.dim, glow: g.glow, white: g.white, texel: 2 / (H * dpr) })) gl.uniform1f(u[k], v);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.SCISSOR_TEST);
+
+    u = use(SWARM, swarmMesh, 4, 2);
+    gl.uniform2f(u.centre, g.x, g.y); gl.uniform3fv(u.e1, e1); gl.uniform3fv(u.e2, e2); gl.uniform3fv(u.e3, e3); gl.uniform2f(u.mouse, mouse.x, mouse.y);
+    for (const [k, v] of Object.entries({ aspect, size: g.size, spin, flow, inner: g.hole * 2.4, thrown: g.fling, touch: mouse.touch, alpha_: g.swarm, grain: clamp(px * 0.0068, 1.15, 16 * dpr) })) gl.uniform1f(u[k], v);
+    gl.drawArrays(gl.POINTS, 0, Math.round(swarmMesh.count * clamp(px / 480, 0.05, 1)));
+  }
+
+  function drawSheet(texture, g, fall, land){
+    const u = use(SHEET, net, 2), x = (g.x / aspect + 1) * W / 2, y = (1 - g.y) * H / 2, room = Math.min(x, W - x, y, H - y);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texture); gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(u.page, 1); gl.uniform2f(u.screen, W, H); gl.uniform2f(u.hole, x, y);
+    for (const [k, v] of Object.entries({ mouth: g.size * g.hole * H / 2, tilt: g.tilt, roll: g.roll, fall, land, roof: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav')), room })) gl.uniform1f(u[k], v);
+    gl.drawElements(gl.TRIANGLES, weave.length, gl.UNSIGNED_SHORT, 0);
+  }
+
+  /* ---------- things that fly ---------- */
+  const some = (a, b) => a + Math.random() * (b - a);
+  const flown = (m, s) => [0, 1].map(k => m.from[k] + m.path[k] * (1 - (1 - clamp(s)) ** m.drag));      // where it is at s, 0 to 1; the air slows it a little
+  function shootingStar(){
+    const left = Math.random() < 0.5 ? -1 : 1, long = wide ? some(1.2, 1.9) : some(0.7, 1.1);      // a narrow screen gets a shorter, steeper path, or it would be gone at once
+    return { s: 0, life: 0.92, drag: 1, tail: 0.34, size: wide ? 0.021 : 0.017, from: [left * aspect * some(0.3, 1), some(0.15, 1.1)], path: [-left * long, -long * (wide ? some(0.25, 0.65) : some(0.5, 1.1))] };
+  }
+  function drawMeteor(head, from, { size }, light, green, spark, solid = 1){
+    const dx = head[0] - from[0], dy = head[1] - from[1], tail = Math.hypot(dx, dy) + 1e-4, u = use(METEOR, quad, 2);
+    gl.uniform2fv(u.head, head); gl.uniform2f(u.dir, dx / tail, dy / tail);
+    for (const [k, v] of Object.entries({ aspect, size, tail, light, green, spark, solid })) gl.uniform1f(u[k], v);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+  function drawTrail(way, grain, glint){
+    const u = use(COMET, trail, 1);
+    for (const k of ['from', 'path', 'bend']) gl.uniform2fv(u[k], way[k]);
+    for (const [k, v] of Object.entries({ aspect, age: way.age, tail: way.tail, grain: grain * dpr, time, glint })) gl.uniform1f(u[k], v);
+    gl.drawArrays(gl.POINTS, 0, trail.count);
+  }
+  function drawMeteors(dt){
+    if ((nextStar -= dt) < 0){ star = shootingStar(); nextStar = some(24, 36); }
+    if (star && (star.s += dt / star.life) < 1){
+      const { s, tail, from, path } = star, shine = smooth(s, 0, 0.12) * (1 - smooth(s, 0.75, 1)), twinkle = 0.5 + 0.5 * Math.sin(time * 31) * Math.sin(time * 19 + 1);
+      drawTrail({ from, path, bend: [0, 0], age: s, tail: 0.6 }, 4.4, 1);
+      drawMeteor(flown(star, s), flown(star, s - tail), star, shine * mix(0.7, 1.5, twinkle), 0.5, mix(0.35, 1.5, twinkle));
+    } else star = null;
+
+    const born = [];
+    for (const m of meteors){
+      if ((m.s += dt / m.life) < 0) continue;
+      const head = flown(m, m.s), { bright, green, breaks } = m;
+      if (m.s < 1) drawMeteor(head, flown(m, m.s - m.tail), m, bright * smooth(m.s, 0, 0.25) * (1 - smooth(m.s, breaks || 0.65, breaks ? breaks + 0.12 : 1)) * (breaks ? 1 + 1.6 * smooth(m.s, breaks - 0.3, breaks) : 1), green, 0);
+      if (bright > 1.2){                                    // the bright ones leave a glow that hangs in the air
+        const end = Math.min(m.s, breaks || 0.9); drawMeteor(flown(m, end), m.from, { size: m.size * 0.8 }, 0.55 * smooth(m.s, 0.1, 0.5) * (1 - smooth(m.s, 0.9, 1 + 1.5 / m.life)), 0.9, 0, 0);
+      }
+      if (breaks && m.s > breaks && !m.broken){             // a fireball comes apart
+        m.broken = true;
+        for (let i = 0; i < 6; i++){
+          const on = some(0.12, 0.4), off = some(-0.09, 0.09);
+          born.push({ s: 0, life: some(0.45, 0.95), drag: 2, tail: 0.5, size: m.size * some(0.3, 0.6), bright: some(0.7, 1.2), green: 0.6, from: head, path: [m.path[0] * on - m.path[1] * off, m.path[1] * on + m.path[0] * off] });
+        }
+      }
+    }
+    meteors = meteors.filter(m => m.s < (m.bright > 1.2 ? 1 + 1.5 / m.life : 1)).concat(born);
+  }
+
+  function drawBlast(g, dt){
+    const reach = Math.hypot(Math.abs(g.x) + aspect, Math.abs(g.y) + 1), { out, back } = blast, set = (u, all) => { gl.uniform2f(u.centre, g.x, g.y); for (const [k, v] of Object.entries({ aspect, ...all })) gl.uniform1f(u[k], v); };
+    if (back === null && out < 5){
+      set(use(BLAST, screenMesh, 2), { age: out, reach }); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const u = use(SHARDS, pieces, 2, 2); set(u, { age: out });
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, sheets[0]); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(u.page, 1);
+      gl.drawArrays(gl.TRIANGLES, 0, pieces.count);
+    }
+    const t = back === null ? out - 0.08 : 1.9 * (1 - smooth(back, 0, 1.7)), light = back === null ? smooth(out, 0.08, 0.25) * (1 - smooth(out, 0.8, 2.4)) : smooth(back, 0.05, 0.5) * (1 - smooth(back, 1.5, 1.8));
+    if (light && t > 0){
+      set(use(STREAKS, splinters, 4), { age: t, reach, stretch: back === null ? 0.1 : -0.09, swirl: back === null ? 0 : 0.75, light });
+      gl.drawArrays(gl.LINES, 0, splinters.count);
+    }
+    blast.out += dt;
+    if (back !== null && (blast.back += dt) > 3) blast = null;
+  }
+
+  function drawFlying(g, dt){
+    if (clovers){
+      const u = use(CLOVERS, bunch, 2, 3);
+      for (const k of ['from', 'path', 'bend']) gl.uniform2fv(u[k], clovers[k]);
+      gl.uniform2f(u.hole, g.x, g.y); gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.age, clovers.age); gl.uniform1f(u.size, wide ? 0.082 : 0.062);
+      gl.drawArrays(gl.TRIANGLES, 0, bunch.count);
+      if ((clovers.age += dt / 1.9) > 1.6) clovers = null;
+    }
+    if (ball){                                              // thrown up from the far side, it drops into the hole
+      const s = ball.age += dt / 1.9, side = g.x > 0 ? -1 : 1, from = [side * (aspect + 0.35), -0.6], up = [mix(from[0], g.x, 0.6), Math.min(1.6, g.y + 1.3)];
+      const path = [0, 1].map(k => 2 * (up[k] - from[k])), bend = [g.x, g.y].map((v, k) => from[k] - 2 * up[k] + v), at = [0, 1].map(k => from[k] + path[k] * s + bend[k] * s * s);
+      clovers = { from, path, bend, age: s };
+      drawTrail({ from, path, bend, age: s, tail: 0.3 }, 7, 0);
+      const radius = mix(wide ? 0.2 : 0.15, Math.min(0.05, g.size * g.hole * 0.4), smooth(s, 0.4, 1)), u = use(HOOP, quad, 2);
+      gl.uniform2fv(u.centre, at); gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.radius, radius); gl.uniform1f(u.px, 2 / H / radius);
+      gl.uniformMatrix3fv(u.toLocal, false, flip(times(aboutZ(0.4 + side * s * 6), aboutY(0.45 * Math.sin(s * 9)))));
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      if (s >= 1){ ball = null; sparks = { age: 0, at: [g.x, g.y], reach: 0.5, swish: true }; }
+    }
+    if (sparks){
+      const u = use(SPARKS, dust, 4);
+      gl.uniform2fv(u.centre, sparks.at); gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.age, sparks.age); gl.uniform1f(u.reach, sparks.reach); gl.uniform1f(u.grain, 4 * dpr);
+      gl.drawArrays(gl.POINTS, 0, dust.count);
+      if ((sparks.age += dt / 1.1) >= 1) sparks = null;
+    }
+    held = clamp(held + (pressed ? dt / 5 : -dt * 1.6));
+  }
+
+  function draw(view, dt){
+    resize();
+    const { old, fresh, q, dive } = view, g = placeGalaxy(view);
+    if (!calm){
+      time += dt; flow += dt * (0.011 + 0.12 * g.feast);
+      if (blast && blast.back !== null) spin -= dt * 2.6 * (1 - smooth(blast.back, 0.8, 2.4));      // it winds itself up again
+      if (!drag) spin += dt * (thrown - 0.05 - 0.7 * g.feast - 0.5 * dive * (1 - dive));
+      thrown *= Math.exp(-dt * 1.6);
+      const soft = 1 - Math.exp(-dt * 4);
+      called += ((view.moving || !old.contains(door) ? 0 : door.matches(':hover,:focus-visible') ? 1.6 : 0.6) - called) * soft;
+      lean.x += (lean.tx - lean.x) * soft; lean.y += (lean.ty - lean.y) * soft; mouse.touch += (mouse.on * 0.045 - mouse.touch) * soft;
+    }
+    /* which part of the solar system is in view, if any */
+    const from = old.dataset.tour, to = fresh.dataset.tour, stop = mix(+(from ?? to ?? 0), +(to ?? from ?? 0), smooth(q, 0.4, 0.97));
+    const system = mix(from ? 1 : 0, to ? 1 : 0, from ? smooth(q, 0.15, 0.6) : smooth(q, 0.5, 0.94)) * (1 - smooth(dive, 0, 0.3)), cam = flight(stop);
+    const dx = cam.yaw * 0.3 * system + lean.x * 0.012, dy = view.depth * 0.13 - lean.y * 0.012;
+
+    let u = use(SKY, screenMesh, 2);
+    gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.lit, 1 - 0.75 * g.empty); gl.uniform2f(u.drift, dx * 0.35 + time * 0.0008, -dy * 0.45);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    u = use(STARS, starMesh, 4, 2);
+    gl.uniform2f(u.drift, -dx, dy); gl.uniform2f(u.hole, g.x, g.y); gl.uniform2f(u.mouse, mouse.x, mouse.y); gl.uniform1f(u.touch, mouse.touch);
+    gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.time, time); gl.uniform1f(u.bend, g.size * g.hole * 2.1 + 3 * g.empty); gl.uniform1f(u.lit, 1); gl.uniform1f(u.grain, 1.3 * dpr);
+    gl.drawArrays(gl.POINTS, 0, starMesh.count);
+    if (g.empty){                                           // a few faint ones stay, very far away
+      gl.uniform1f(u.bend, 0); gl.uniform1f(u.lit, 0.5 * smooth(g.empty, 0.8, 1) * smooth(blast.out, 1.2, 3));
+      gl.drawArrays(gl.POINTS, 0, Math.round(starMesh.count * 0.08));
+    }
+    if (!calm && !dive && !blast) drawMeteors(dt);
+    if (system > 0.004) drawSystem(cam, system, stop, g.feast);
+    drawGalaxy(g);
+    if (dive){
+      u = use(INSIDE, screenMesh, 2);
+      gl.uniform2f(u.centre, g.x, g.y); gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.radius, g.size * g.hole); gl.uniform1f(u.full, 1.2 * Math.hypot(aspect, 1)); gl.uniform1f(u.time, time); gl.uniform1f(u.texel, 2 / H);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    if (view.moving){
+      if (q > 0.69 && fresh !== old) drawSheet(sheets[1], g, 0, (q - 0.69) / 0.31);
+      if (q < 0.64) drawSheet(sheets[0], g, q / 0.64, 1);
+    }
+    if (blast) drawBlast(g, dt);
+    if (!calm) drawFlying(g, dt);
+  }
+
+  window.space = {
+    draw,
+    /* for secrets.js */
+    hold(on){ pressed = on; },
+    explode(){ blast = { out: 0, back: null }; star = null; meteors = []; ball = clovers = null; pressed = false; },
+    remake(){ blast.back = 0; },
+    whole(){ blast = null; },
+    ball(){ ball = { age: 0 }; },
+    shower(){                                               // every meteor runs away from one point in the sky; the nearer it passes, the longer, faster and brighter
+      const from = [aspect * 0.12, 1.3], long = wide ? 1 : 0.75;
+      const one = (when, near, more) => {
+        const a = -Math.PI * some(0.06, 0.94), off = some(0.12, 0.5) + near * 0.35, way = [Math.cos(a), Math.sin(a)], far = (0.35 + off) * mix(0.7, 1.8, near) * long;
+        const life = some(0.55, 0.85) * mix(1.25, 0.9, near);
+        return { s: -when / life, life, drag: 1.3, tail: mix(0.45, 0.7, near), size: mix(0.005, 0.0125, near), bright: mix(0.5, 1.19, near), green: Math.random() < 0.4 ? 0.9 : 0.25, from: way.map((v, k) => from[k] + v * off), path: way.map(v => v * far), ...more };
+      };
+      meteors = Array.from({ length: wide ? 150 : 90 }, () => one(4 * (Math.random() + Math.random()) - 0.4, Math.random() ** 1.3));      // few, then many, then few
+      [0.7, 2.4, 3.6, 4.6, 6].forEach((when, i) => {             // and five fireballs, left and right by turns
+        const a = -Math.PI * (i % 2 ? some(0.24, 0.36) : some(0.62, 0.76)), way = [Math.cos(a), Math.sin(a)];
+        meteors.push(one(when, 1, { life: 1.15, size: 0.021, bright: 1.7, green: 0.8, tail: 0.5, breaks: 0.68, from: way.map((v, k) => from[k] + v * 0.35), path: way.map(v => v * 1.75 * long) }));
+      });
+    },
+    catchStar(x, y){                                        // is the shooting star at this spot on the screen? its last instant counts too, hands are slower than light
+      const at = [(x / W * 2 - 1) * aspect, 1 - y / H * 2], reach = 2 * (wide ? 46 : 62) / H;
+      if (!star || ![0, 0.05, 0.1, 0.15].some(ago => { const p = flown(star, star.s - ago); return Math.hypot(p[0] - at[0], p[1] - at[1]) < reach; })) return false;
+      star = null; sparks = { age: 0, at, reach: 0.42 };
+      return true;
+    },
+    height: () => canvas.clientHeight,
+    sheet(slot, painted){
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, sheets[slot]);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, painted); gl.generateMipmap(gl.TEXTURE_2D);
+      gl.activeTexture(gl.TEXTURE0);
+    }
+  };
+
+  /* ---------- the pointer has a little gravity; dragging an open page spins the galaxy ---------- */
+  if (calm) return;
+  const point = e => { mouse.x = (e.clientX / W * 2 - 1) * aspect; mouse.y = 1 - e.clientY / H * 2; };
+  addEventListener('pointerdown', e => {
+    if (e.target.closest('a:not(.enter),button:not(#name)') || !e.target.closest('#top,#contact')) return;
+    drag = { x: e.clientX, at: performance.now() }; thrown = 0; dragged = 0;
+  });
+  addEventListener('pointermove', e => {
+    if (e.pointerType === 'mouse'){ lean.tx = e.clientX / W * 2 - 1; lean.ty = e.clientY / H * 2 - 1; point(e); mouse.on = 1; }
+    if (!drag) return;
+    const t = performance.now(), by = (e.clientX - drag.x) * 0.006;
+    dragged += Math.abs(e.clientX - drag.x);
+    spin += by; thrown = clamp(by / Math.max(0.008, (t - drag.at) / 1000), -6, 6);
+    drag = { x: e.clientX, at: t };
+  });
+  let dragged = 0;
+  door.addEventListener('click', e => { if (e.detail && dragged > 6) e.preventDefault(); });   // a spin that ends on the hole is not a click; the keyboard always is
+  document.documentElement.addEventListener('mouseleave', () => { mouse.on = 0; });
+  ['pointerup', 'pointercancel', 'blur'].forEach(n => addEventListener(n, () => { drag = null; }));
+})();

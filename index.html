@@ -3,361 +3,338 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Meher Burugula — Developer</title>
+<title>Meher Burugula — Full-stack developer</title>
 <meta name="description" content="Meher Burugula — Computer Science & Mathematics at the University of Alberta. I build complete products and ship them.">
-<meta name="theme-color" content="#0a0e16">
+<meta name="theme-color" content="#050706">
 
-<!-- ===== SOCIAL SHARE CARD =====
-     TODO after deploy:
-     1. Replace YOUR-SITE-URL below with your live URL (e.g. https://meherb0.github.io)
-     2. Add og-image.png (1200x630 px — screenshot your hero section) to this folder -->
-<meta property="og:title" content="Meher Burugula — Developer">
+<link rel="canonical" href="https://meherb0.github.io/">
+
+<!-- what shows when the link is shared: og-image.png is 1200 x 630 -->
+<meta property="og:url" content="https://meherb0.github.io/">
+<meta property="og:title" content="Meher Burugula — Full-stack developer">
 <meta property="og:description" content="CS & Math at the University of Alberta. I build complete products and ship them.">
 <meta property="og:image" content="https://meherb0.github.io/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Meher Burugula, full-stack developer, beside a green spiral galaxy with a black hole at its centre">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 
-<!-- TODO: add favicon.png (64x64, gold MB. on dark) to this folder -->
-<link rel="icon" type="image/png" href="favicon.png?v=3">
+<link rel="icon" type="image/png" href="favicon.png?v=4">
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Space+Grotesk:wght@300;400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<div id="progress" aria-hidden="true"><span></span></div>
+<canvas id="universe" aria-hidden="true"></canvas>
 
-<div id="loader" aria-hidden="true">
-  <div class="l-name"><span>Meher Burugula — portfolio</span></div>
-  <div class="l-count"><span id="count">000</span><sup>%</sup></div>
-</div>
+<nav>
+  <a class="logo" href="#top" aria-label="Home">MB<i>.</i></a>
+  <div class="nav-links">
+    <a href="#top">Home</a>
+    <a href="#about">About</a>
+    <a href="#work">Work</a>
+    <a href="#experience">Experience</a>
+    <a href="#contact">Contact</a>
+    <a class="nav-resume" href="Meher%20Burugula%20Resume.pdf" download>Resume ↓</a>
+  </div>
+</nav>
+
+<!-- Every section is one page. pager.js shows one at a time and sends the old one into the black hole.
+     <i class="hole"> marks where the black hole rests on that page, <i class="planet"> where its planet hangs. -->
+<main>
+
+<section class="page" id="top" data-name="Home">
+  <i class="hole" data-tilt="1.2" data-roll="-0.3"><a class="enter" href="#inside" draggable="false"><span>My socials<br>and resume</span><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M96 94C98 52 62 60 14 12"/><path d="M13 34L12 10L35 13"/></svg></a></i>
+  <p class="hero-role">Full-stack developer<br>CS &amp; Mathematics<br>Calgary, Canada</p>
+  <div class="title">
+    <h1><button id="name" type="button">Meher<br>Burugula</button></h1>
+    <p class="hint">I wonder what happens if I hold it for more than 5 seconds?</p>
+  </div>
+  <div class="hero-foot">
+    <p>I study Computer Science at the University of Alberta, and I love to create. Every project here is something I built, from the blueprints up.</p>
+    <dl>
+      <div><dt>Currently</dt><dd>Teaching robotics at Steamoji</dd></div>
+      <div><dt>Open to</dt><dd>Internships &amp; freelance</dd></div>
+    </dl>
+    <div class="ctas">
+      <a class="btn solid" href="#work">See the work</a>
+      <a class="btn" href="Meher%20Burugula%20Resume.pdf" download>Resume ↓</a>
+    </div>
+  </div>
+</section>
+
+<section class="page" id="about" data-name="About me">
+  <i class="hole" data-tilt="1.2" data-roll="0.24"></i>
+  <h2>About me</h2>
+  <div class="columns">
+    <div class="said">
+      <p class="statement">"Everything I'm not <b>made me everything I am."</b></p>
+      <p class="cite">Kanye West</p>
+      <p class="meaning"><b>To me:</b> Everyone doubts me because I'm not who they want me to be, but who I want to be.</p>
+    </div>
+    <div class="told">
+      <div class="prose">
+      <p>I'm a second-year <b>Computer Science and Mathematics</b> student at the University of Alberta. I got into this field to create and to learn. Simple as that.</p>
+      <p>To me, coding is like a complex puzzle: super tricky until you learn how to solve it, and the way you learn is practice, repetition, and creation. I learn programming in class, but that only takes me so far. Everything that's actually stuck came from building: a quant platform trained on <b>122,000+ rows of market data</b>, a neural network written in <b>raw NumPy</b>, no frameworks, only math. Right now I'm exploring <b>autonomous agents and distributed systems</b>, building things that are out of my level, then learning along the way to close the gap. Everything I couldn't do yet is exactly what taught me the most.</p>
+      <p>Outside of coding I'm usually playing basketball, reading, or watching anime. Recently I found out I enjoy building stuff based on the things I like, for example an app based around basketball. I believe if you focus on what you like instead of what bores you, you tap into your creative side, and that's what makes you productive.</p>
+      </div>
+      <dl class="facts">
+      <div><dt>Degree</dt><dd>B.Sc. Computer Science + Mathematics</dd></div>
+      <div><dt>University</dt><dd>University of Alberta</dd></div>
+      <div><dt>Based in</dt><dd>Calgary, AB, Canada</dd></div>
+      <div><dt>Currently</dt><dd>Teaching robotics at Steamoji</dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section class="page" id="skills" data-name="What I do" data-nav="about">
+  <i class="hole" data-tilt="1.16" data-roll="-0.22"></i>
+  <h2>What I do</h2>
+  <div class="caps">
+    <article class="cap">
+    <h3>Full-stack development</h3>
+    <p>Complete web applications, from the database to the screen: REST APIs, authentication, caching, payments, automated deploys. My rule is simple: if it doesn't ship, it doesn't count.</p>
+    <ul class="tags"><li>React</li><li>FastAPI</li><li>Node.js</li><li>PostgreSQL</li><li>Redis</li><li>Stripe</li></ul>
+    </article>
+    <article class="cap">
+    <h3>Machine learning &amp; AI</h3>
+    <p>Training, evaluating and deploying models on real, messy data: classification, sentiment analysis, neural networks from the underlying math, and now agentic systems built on LLM tool calling.</p>
+    <ul class="tags"><li>scikit-learn</li><li>NumPy</li><li>pandas</li><li>LLM APIs</li><li>Random Forest</li></ul>
+    </article>
+    <article class="cap">
+    <h3>Systems &amp; cloud</h3>
+    <p>From CI/CD pipelines, edge hosting and managed databases down to the fundamentals underneath them: TCP, consensus, replication. Infrastructure makes more sense when you've built a piece of it yourself.</p>
+    <ul class="tags"><li>Railway</li><li>Vercel</li><li>Cloudflare</li><li>Supabase</li><li>Docker</li><li>TCP/Raft</li></ul>
+    </article>
+  </div>
+</section>
+
+<section class="page" id="work" data-name="Selected work" data-tour="0">
+  <i class="hole" data-tilt="1.16" data-roll="-0.3"></i>
+  <i class="planet"></i>
+  <h2>Selected work</h2>
+  <ul class="index">
+    <li><a href="#vestr"><b>Vestr</b><span>Quant platform</span></a></li>
+    <li><a href="#atlas"><b>Atlas</b><span>Document intelligence</span></a></li>
+    <li><a href="#digit-brain"><b>Digit Brain</b><span>Neural network from scratch</span></a></li>
+    <li><a href="#mb-ai"><b>MB.ai</b><span>Autonomous agent</span></a></li>
+    <li><a href="#mini-redis"><b>Mini Redis</b><span>Distributed key-value store</span></a></li>
+  </ul>
+</section>
+
+<section class="page project" id="vestr" data-name="Vestr" data-tour="1">
+  <i class="hole" data-tilt="1.16" data-roll="-0.3"></i>
+  <i class="planet"></i>
+  <div class="panel">
+    <p class="when">2025, quant platform</p>
+    <h2>Vestr</h2>
+    <p class="sub">Built to help investors lock in</p>
+    <p class="stat"><b>122,000+</b> rows of market data behind the model</p>
+    <ul>
+    <li>I wanted to invest with reasoning but didn't have time to dig through hundreds of articles. So I built the research into an app, <b>for people like me and for professionals</b> who are busy in their own ways.</li>
+    <li>Serves <b>live stock data, ML buy/sell verdicts</b> and VADER sentiment analysis on real-time news headlines.</li>
+    <li>Random Forest trained on <b>5 years of OHLCV data across 100+ S&amp;P 500 tickers</b>: 47% on a 3-class task against a 33% baseline.</li>
+    <li>FastAPI backend with JWT auth, a <b>parallel-threaded multi-stock screener</b>, price alerts and PostgreSQL; deployed on Cloudflare Pages with automatic CI/CD.</li>
+    </ul>
+    <p class="stack">Python, FastAPI, React, PostgreSQL, scikit-learn, Railway, Cloudflare</p>
+    <a class="btn" href="https://github.com/meherb0/Vestr" target="_blank" rel="noopener">View on GitHub ↗</a>
+
+  </div>
+</section>
+
+<section class="page project" id="atlas" data-name="Atlas" data-tour="2">
+  <i class="hole" data-tilt="1.16" data-roll="-0.3"></i>
+  <i class="planet"></i>
+  <div class="panel">
+    <p class="when">2026, document intelligence</p>
+    <h2>Atlas</h2>
+    <p class="sub">Ask a pile of documents a question, get an answer with its sources</p>
+    <p class="stat"><b>763</b> nodes in its graph, all of them on this planet</p>
+    <ul>
+    <li>Turns PDFs, Markdown and text into one searchable knowledge base: <b>277 documents, 1.8M+ words</b> indexed, with sha256 hashing so unchanged files are never parsed twice.</li>
+    <li>An <b>agent loop on Gemini function calling</b> with five tools, required to cite a source for every claim so each answer can be traced back.</li>
+    <li>A <b>763-node radial graph</b> of the whole filesystem, drawn in raw Canvas with no visualization libraries.</li>
+    </ul>
+    <p class="stack">Python, FastAPI, Gemini API, Canvas</p>
+
+  </div>
+</section>
+
+<section class="page project" id="digit-brain" data-name="Digit Brain" data-tour="3">
+  <i class="hole" data-tilt="1.16" data-roll="-0.3"></i>
+  <i class="planet"></i>
+  <div class="panel">
+    <p class="when">2024, neural network</p>
+    <h2>Digit Brain</h2>
+    <p class="sub">A neural network with no frameworks. Just the math, written out</p>
+    <p class="stat"><b>97.89%</b> test accuracy</p>
+    <ul>
+    <li>Three-layer neural network in <b>pure NumPy</b>: forward propagation, backpropagation and gradient descent from first principles.</li>
+    <li><b>Backpropagation was easily the hardest part</b>, and it was also the moment neural networks actually made sense to me. Master the hardest piece and the rest of the math follows.</li>
+    <li>Trained on <b>MNIST's 70,000 images</b>, with a live canvas demo where you draw a digit and watch it classify.</li>
+    </ul>
+    <p class="stack">Python, NumPy, Matplotlib</p>
+    <a class="btn" href="https://github.com/meherb0/digit-brain" target="_blank" rel="noopener">View on GitHub ↗</a>
+
+  </div>
+</section>
+
+  <!-- When the MB.ai repo exists, replace the "Repo coming soon" line with:
+       <a class="btn" href="YOUR-MBAI-REPO-URL" target="_blank" rel="noopener">View on GitHub ↗</a> -->
+<section class="page project" id="mb-ai" data-name="MB.ai" data-tour="4">
+  <i class="hole" data-tilt="1.16" data-roll="-0.3"></i>
+  <i class="planet"></i>
+  <div class="panel">
+    <p class="when"><i class="pulse"></i>2026, in development</p>
+    <h2>MB.ai</h2>
+    <p class="sub">An autonomous agent that completes multi-step tasks on its own</p>
+    <ul>
+    <li>Building a <b>tool system</b>: web search, sandboxed code execution, file operations, calculator, each exposed to the LLM as a callable function.</li>
+    <li>An <b>agent loop</b> where the model picks a tool, reads the result, decides the next step, and repeats until the task is done, with memory carried across steps.</li>
+    <li>Sandboxed execution so the agent writes and runs code <b>without destroying anything</b>, plus a frontend to hand it a task and watch it work step by step.</li>
+    </ul>
+    <p class="stack">Python, LLM APIs, Playwright, Docker, React</p>
+    <p class="soon">Repo coming soon</p>
+
+  </div>
+</section>
+
+  <!-- Same swap for Mini Redis when its repo exists. -->
+<section class="page project" id="mini-redis" data-name="Mini Redis" data-tour="5">
+  <i class="hole" data-tilt="1.16" data-roll="-0.3"></i>
+  <i class="planet"></i>
+  <div class="panel">
+    <p class="when"><i class="pulse"></i>2026, in development</p>
+    <h2>Mini Redis</h2>
+    <p class="sub">A distributed key-value store, written from first principles</p>
+    <ul>
+    <li>Starts as a <b>single-node TCP server</b> handling GET/SET/DELETE, with no database libraries doing the heavy lifting.</li>
+    <li>Expands to <b>multi-node replication with Raft consensus</b>: leader election, log replication, and writes confirmed only once replicated.</li>
+    <li>Built for <b>fault tolerance</b>, so you can kill any node and the cluster keeps working, with a CLI client to drive it. End goal: slot it under Vestr as the cache layer.</li>
+    </ul>
+    <p class="stack">Go, TCP sockets, Raft consensus</p>
+    <p class="soon">Repo coming soon</p>
+
+  </div>
+</section>
+
+<section class="page" id="experience" data-name="Experience">
+  <i class="hole" data-tilt="1.16" data-roll="-0.22"></i>
+  <div class="xp-head">
+    <h2>Experience</h2>
+    <p>Five years of leadership before I wrote my first production line of code. Then I shipped at two companies in one summer.</p>
+  </div>
+  <div class="xps">
+    <article class="xp">
+    <p class="time"><time>Sep 2026 — Present</time><span>Edmonton, AB</span></p>
+    <h3>Steamoji<small>STEAM Instructor (Sensei)</small></h3>
+    <p>Leading groups of 4–6 apprentices through hands-on robotics and coding missions, explaining AI and engineering ideas at their level and coaching them toward their own solutions.</p>
+    </article>
+    <article class="xp">
+    <p class="time"><time>Jun — Sep 2026</time><span>Remote</span></p>
+    <h3>Cyberly, EVU Ventures<small>Software Engineer (Full Stack) Intern</small></h3>
+    <p>Built WebRTC real-time video and Stripe Connect payment flows for a per-minute video consultation marketplace connecting clients with experts. Tested the core user journeys, documented 100+ defects, and worked with developers to resolve them ahead of release.</p>
+    </article>
+    <article class="xp">
+    <p class="time"><time>May — Sep 2026</time><span>Calgary, AB</span></p>
+    <h3>Utilyze<small>Backend Analyst Intern</small></h3>
+    <p>Evaluated competing utility outage data sources and built pipelines that turn them into geospatial points on a live interactive outage map. Assessed NASA and NOAA satellite thermal datasets and designed county-level feature pipelines for outage prediction.</p>
+    </article>
+    <article class="xp">
+    <p class="time"><time>May 2026</time><span>Calgary, AB</span></p>
+    <h3>Mangyanese Communications<small>Volunteer Web Developer, Fruits of Change Foundation</small></h3>
+    <p>Designed and built an 8-page e-commerce site from scratch, integrated Stripe payments, and deployed to production on a custom domain. Live transactions, not a demo.</p>
+    </article>
+    <article class="xp">
+    <p class="time"><time>Jun — Sep 2025</time><span>Calgary, AB</span></p>
+    <h3>Maaco Autobody Shop<small>Parts Coordinator &amp; Administrator</small></h3>
+    <p>Processed repair estimates, sourced supplier parts, managed inventory, and handled customer scheduling and payments.</p>
+    </article>
+    <article class="xp">
+    <p class="time"><time>2019 — 2025</time><span>Calgary, AB</span></p>
+    <h3>604 Moose Royal Canadian Air Cadets<small>Sergeant</small></h3>
+    <p>Led and mentored junior cadets, delivered classroom instruction, and represented the squadron at public fundraising events.</p>
+    </article>
+  </div>
+</section>
+
+<section class="page" id="education" data-name="Education" data-nav="experience">
+  <i class="hole" data-tilt="1.2" data-roll="0.24"></i>
+  <div class="columns">
+    <div>
+      <h2>Education</h2>
+      <article class="xp">
+      <p class="time"><time>2024 — Present</time><span>Edmonton, AB</span></p>
+      <h3>University of Alberta<small>B.Sc. Computer Science &amp; Mathematics</small></h3>
+      <p>Algorithms, data structures and pure mathematics in parallel, applied outside the classroom as fast as I learn them inside it.</p>
+      </article>
+    </div>
+    <div>
+      <h2>Certifications</h2>
+      <ul class="certs">
+      <li><b>Certified ScrumMaster</b><small>ScrumAlliance</small></li>
+      <li><b>Azure AI Fundamentals</b><small>Microsoft</small></li>
+      <li><b>OCI Foundations</b><small>Oracle</small></li>
+      <li><b>PCAP, Python</b><small>Python Institute</small></li>
+      <li><b>AI Fluency</b><small>Anthropic</small></li>
+      <li><b>Intro to Generative AI</b><small>Google</small></li>
+      <li><b>Agile Foundations</b><small>LinkedIn</small></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="page" id="contact" data-name="Contact">
+  <i class="hole" data-tilt="1.16" data-roll="0.3"></i>
+  <div class="contact-main">
+    <h2>Let's build something real.</h2>
+    <p>I'm looking for internships and open to freelance work. That being said, if your team ships real things, I want in.</p>
+    <div class="ctas">
+      <a class="btn solid" href="mailto:meherarush@gmail.com">meherarush@gmail.com</a>
+      <a class="btn" href="Meher%20Burugula%20Resume.pdf" download>Download resume ↓</a>
+    </div>
+  </div>
+  <footer>
+  <p>© 2026 Meher Burugula</p>
+  <p>Calgary, AB<br><span id="clock"></span></p>
+  <p><a href="https://github.com/meherb0" target="_blank" rel="noopener">GitHub ↗</a><br><a href="https://www.linkedin.com/in/meherb/" target="_blank" rel="noopener">LinkedIn ↗</a></p>
+  <p><button id="copy-email" type="button">Copy email</button><br><a href="tel:+14034731743">(403) 473-1743</a></p>
+  </footer>
+</section>
+
+</main>
+
+<!-- Inside the black hole: opened from the first page, or with #inside. To add a link, copy one <li>. pager.js fills in the contents. -->
+<section class="inside" id="inside" aria-label="Inside the black hole">
+  <button class="out" type="button">Back out <i>✕</i></button>
+  <div class="inside-main">
+    <div>
+      <h2>Find me</h2>
+      <ul class="links">
+        <li><a href="Meher%20Burugula%20Resume.pdf" download><b>Resume ↓</b><span>PDF, one page</span></a></li>
+        <li><a href="https://github.com/meherb0" target="_blank" rel="noopener"><b>GitHub ↗</b><span>meherb0</span></a></li>
+        <li><a href="https://www.linkedin.com/in/meherb/" target="_blank" rel="noopener"><b>LinkedIn ↗</b><span>meherb</span></a></li>
+        <li><a href="mailto:meherarush@gmail.com"><b>Email ↗</b><span>meherarush@gmail.com</span></a></li>
+      </ul>
+    </div>
+    <div>
+      <h2>Contents</h2>
+      <ol class="contents"></ol>
+    </div>
+  </div>
+</section>
+
+<div class="found" role="status"></div>
 
 <div class="cursor" aria-hidden="true"></div>
 <div class="cursor-ring" aria-hidden="true"></div>
 
-<nav>
-  <a class="logo" href="#top">MB<span style="color:var(--gold)">.</span></a>
-  <div class="nav-links">
-    <a href="#about" data-l>About</a>
-    <a href="#work" data-l>Work</a>
-    <a href="#experience" data-l>Experience</a>
-    <a href="#contact" data-l>Contact</a>
-  </div>
-</nav>
-
-<header class="hero" id="top">
-  <div class="hero-top">
-    <div class="label hero-role mask"><span><i>●</i>&nbsp; Full-stack developer — CS &amp; Mathematics</span></div>
-    <h1>
-      <span class="mask"><span class="split">Meher</span></span>
-      <span class="row2">
-        <span class="mask"><span class="split">Burugula</span></span>
-        <span class="mask"><span class="serif-i">— Calgary, Canada</span></span>
-      </span>
-    </h1>
-  </div>
-  <div class="hero-foot fade">
-<p>I study Computer Science at the University of Alberta, and I love to create. Everything on this page is something I created myself, from the blueprints to the finished build.</p>
-    <div class="meta">
-      <div><b>Currently</b> — interning @ Utilyze &amp; Cyberly</div>
-      <div><b>Open</b> — internships &amp; freelance</div>
-      <div>University of Alberta · 2024—present</div>
-      <div>(scroll)</div>
-    </div>
-  </div>
-</header>
-
-<div class="marquee" aria-hidden="true">
-  <div class="marquee-inner" id="mq">
-    <span>Full-stack <em>&amp;</em> machine learning <em>&amp;</em> mathematics —&nbsp;</span>
-    <span>Full-stack <em>&amp;</em> machine learning <em>&amp;</em> mathematics —&nbsp;</span>
-    <span>Full-stack <em>&amp;</em> machine learning <em>&amp;</em> mathematics —&nbsp;</span>
-    <span>Full-stack <em>&amp;</em> machine learning <em>&amp;</em> mathematics —&nbsp;</span>
-  </div>
-</div>
-
-<section class="wrap" id="about">
-  <div class="sec-head">
-    <h2 class="title-split">About <span class="serif-i">me</span></h2>
-    <div class="label"><i>01</i> Profile</div>
-  </div>
-  <div class="about-grid">
-<div>
-          <p class="about-state" id="statement">"Everything I'm not <em>made me everything I am."</em></p>
-          <div class="label" style="margin-top:22px"><i>—</i> Kanye West</div>
-        </div>
-    <div class="about-side fade">
-      <p>I'm a second-year <b>Computer Science and Mathematics</b> student at the University of Alberta. I got into this field to create and to learn. Simple as that.</p>
-      <p>To me, coding is like a complex puzzle: super tricky until you learn how to solve it, and the way you learn is practice, repetition, and creation. I learn programming in class, but that only takes me so far. Everything that's actually stuck came from building: a quant platform trained on <b>122,000+ rows of market data</b>, a neural network written in <b>raw NumPy</b>, no frameworks, only math. Right now I'm exploring <b>autonomous agents and distributed systems</b>, building things that are out of my level, then learning along the way to close the gap. Everything I couldn't do yet is exactly what taught me the most.</p>
-      <p>Outside of coding I'm usually playing basketball, reading, or watching anime. Recently I found out I enjoy building stuff based on the things I like, for example an app based around basketball. I believe if you focus on what you like instead of what bores you, you tap into your creative side, and that's what makes you productive.</p>
-      <div class="facts">
-        <div class="row"><span class="k">Degree</span><span class="v">B.Sc. Computer Science + Mathematics</span></div>
-        <div class="row"><span class="k">University</span><span class="v">University of Alberta</span></div>
-        <div class="row"><span class="k">Based in</span><span class="v">Calgary, AB — Canada</span></div>
-        <div class="row"><span class="k">Currently</span><span class="v">Interning @ Utilyze &amp; Cyberly</span></div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="wrap" id="capabilities">
-  <div class="sec-head">
-    <h2 class="title-split">What I <span class="serif-i">do</span></h2>
-    <div class="label"><i>02</i> Capabilities</div>
-  </div>
-
-  <div class="cap fade">
-    <div class="cap-inner">
-      <div class="cap-num">/01</div>
-      <h3>Full-stack <span class="serif-i">development</span></h3>
-      <div>
-        <p>Complete web applications, from the database to the screen — REST APIs, authentication, caching, payments, automated deploys. My rule is simple: if it doesn't ship, it doesn't count.</p>
-        <div class="tags"><span>React</span><span>FastAPI</span><span>Node.js</span><span>PostgreSQL</span><span>Redis</span><span>Stripe</span></div>
-      </div>
-    </div>
-  </div>
-
-  <div class="cap fade">
-    <div class="cap-inner">
-      <div class="cap-num">/02</div>
-      <h3>Machine learning <span class="serif-i">&amp; AI</span></h3>
-      <div>
-        <p>Training, evaluating and deploying models on real, messy data — classification, sentiment analysis, neural networks from the underlying math, and now agentic systems built on LLM tool calling.</p>
-        <div class="tags"><span>scikit-learn</span><span>NumPy</span><span>pandas</span><span>LLM APIs</span><span>Random Forest</span></div>
-      </div>
-    </div>
-  </div>
-
-  <div class="cap fade">
-    <div class="cap-inner">
-      <div class="cap-num">/03</div>
-      <h3>Systems <span class="serif-i">&amp; cloud</span></h3>
-      <div>
-        <p>From CI/CD pipelines, edge hosting and managed databases down to the fundamentals underneath them — TCP, consensus, replication — because infrastructure makes more sense when you've built a piece of it yourself.</p>
-        <div class="tags"><span>Railway</span><span>Vercel</span><span>Cloudflare</span><span>Supabase</span><span>Docker</span><span>TCP/Raft</span></div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="wrap" id="work">
-  <div class="sec-head">
-    <h2 class="title-split">Selected <span class="serif-i">work</span></h2>
-    <div class="label"><i>03</i> Projects</div>
-  </div>
-  <p class="work-note fade">Two shipped and running, two in the lab. Hover any of them — the details are all there.</p>
-
-  <a class="proj" href="https://github.com/meherb0/Vestr" target="_blank" rel="noopener" data-l>
-    <div class="proj-row">
-      <h3><span class="a">Vestr</span><span class="b" aria-hidden="true">Vestr</span></h3>
-      <span class="year">2025 — Quant platform</span>
-    </div>
-    <p class="proj-sub">Built to help investors lock in</p>
-    <div class="proj-body">
-      <ul>
-        <li>I wanted to invest with reasoning but didn't have time to dig through hundreds of articles. So I built the research into an app, <b>for people like me and for professionals</b> who are busy in their own ways.</li>
-        <li>Serves <b>live stock data, ML buy/sell verdicts</b> and VADER sentiment analysis on real-time news headlines.</li>
-        <li>Random Forest trained on <b>5 years of OHLCV data across 100+ S&amp;P 500 tickers</b> — 122,000+ records, 47% on a 3-class task against a 33% baseline.</li>
-        <li>FastAPI backend with JWT auth, a <b>parallel-threaded multi-stock screener</b>, price alerts and PostgreSQL; deployed on Cloudflare Pages with automatic CI/CD.</li>
-      </ul>
-      <div class="proj-aside">
-        <span class="grp"><span class="h">Stack</span>Python · FastAPI · React<br>PostgreSQL · scikit-learn<br>Railway · Cloudflare</span>
-        <span class="proj-cta">View on GitHub ↗</span>
-      </div>
-    </div>
-  </a>
-
-  <a class="proj" href="https://github.com/meherb0/digit-brain" target="_blank" rel="noopener" data-l>
-    <div class="proj-row">
-      <h3><span class="a">Digit Brain</span><span class="b" aria-hidden="true">Digit Brain</span></h3>
-      <span class="year">2024 — Neural network</span>
-    </div>
-    <p class="proj-sub">A neural network with no frameworks. Just the math, written out</p>
-    <div class="proj-body">
-      <ul>
-        <li>Three-layer neural network in <b>pure NumPy</b>: forward propagation, backpropagation and gradient descent from first principles.</li>
-        <li><b>Backpropagation was easily the hardest part</b>, and it was also the moment neural networks actually made sense to me. Master the hardest piece and the rest of the math follows.</li>
-        <li>Trained on <b>MNIST's 70,000 images</b> to 95%+ test accuracy, with a live canvas demo where you draw a digit and watch it classify.</li>
-      </ul>
-      <div class="proj-aside">
-        <span class="grp"><span class="h">Stack</span>Python · NumPy · Matplotlib</span>
-        <span class="proj-cta">View on GitHub ↗</span>
-      </div>
-    </div>
-  </a>
-
-  <!-- ============ MB.ai — IN DEVELOPMENT ============
-       When the repo exists:
-       1. Change the <div class="proj wip"> below to:
-          <a class="proj" href="YOUR-MBAI-REPO-URL" target="_blank" rel="noopener" data-l>
-       2. Change the closing </div> of this card to </a>
-       3. Replace <span class="proj-cta soon">Repo coming soon</span>
-          with    <span class="proj-cta">View on GitHub ↗</span> -->
-  <div class="proj wip" data-l>
-    <div class="proj-row">
-      <h3><span class="a">MB.ai</span><span class="b" aria-hidden="true">MB.ai</span></h3>
-      <span class="year"><span class="pulse"></span>2026 — In development</span>
-    </div>
-    <p class="proj-sub">An autonomous agent that completes multi-step tasks on its own</p>
-    <div class="proj-body">
-      <ul>
-        <li>Building a <b>tool system</b> — web search, sandboxed code execution, file operations, calculator — each exposed to the LLM as a callable function.</li>
-        <li>An <b>agent loop</b> where the model picks a tool, reads the result, decides the next step, and repeats until the task is done — with memory carried across steps.</li>
-        <li>Sandboxed execution so the agent writes and runs code <b>without destroying anything</b>, plus a frontend to hand it a task and watch it work step by step.</li>
-      </ul>
-      <div class="proj-aside">
-        <span class="grp"><span class="h">Stack</span>Python · LLM APIs<br>Playwright · Docker · React</span>
-        <span class="proj-cta soon">Repo coming soon</span>
-      </div>
-    </div>
-  </div>
-
-  <!-- ============ MINI REDIS — IN DEVELOPMENT ============
-       Same swap as above when the repo exists:
-       div.proj.wip -> <a class="proj" href="YOUR-KV-REPO-URL" target="_blank" rel="noopener" data-l>
-       and "Repo coming soon" -> "View on GitHub ↗" -->
-  <div class="proj wip" data-l>
-    <div class="proj-row">
-      <h3><span class="a">Mini Redis</span><span class="b" aria-hidden="true">Mini Redis</span></h3>
-      <span class="year"><span class="pulse"></span>2026 — In development</span>
-    </div>
-    <p class="proj-sub">A distributed key-value store, written from first principles</p>
-    <div class="proj-body">
-      <ul>
-        <li>Starts as a <b>single-node TCP server</b> handling GET/SET/DELETE — no database libraries doing the heavy lifting.</li>
-        <li>Expands to <b>multi-node replication with Raft consensus</b>: leader election, log replication, and writes confirmed only once replicated.</li>
-        <li>Built for <b>fault tolerance</b> — kill any node and the cluster keeps working — with a CLI client to drive it. End goal: slot it under Vestr as the cache layer.</li>
-      </ul>
-      <div class="proj-aside">
-        <span class="grp"><span class="h">Stack</span>Go · TCP sockets<br>Raft consensus</span>
-        <span class="proj-cta soon">Repo coming soon</span>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="wrap" id="experience">
-  <div class="sec-head">
-    <h2 class="title-split">Experience <span class="serif-i">&amp; education</span></h2>
-    <div class="label"><i>04</i> Background</div>
-  </div>
-
-  <div class="xp-grid">
-    <div class="xp-sticky fade">
-      <div class="label"><i>●</i> The path so far</div>
-      <p>Six years of leadership before I wrote my first production line of code. Now I'm shipping at two companies at once.</p>
-    </div>
-    <div>
-      <div class="xp fade">
-        <time>Jun 2026 — Present</time>
-        <div>
-          <h3>Cyberly — EVU Ventures</h3>
-          <p class="role">Frontend Developer Intern</p>
-          <p>Building frontend features for a per-minute live video consultation marketplace connecting clients with experts, working with WebRTC real-time video and Stripe Connect payments alongside a team of engineers and designers.</p>
-        </div>
-      </div>
-      <div class="xp fade">
-        <time>May 2026 — Present</time>
-        <div>
-          <h3>Utilyze</h3>
-          <p class="role">Backend Software Developer Intern</p>
-          <p>Developing backend data pipelines that aggregate and process utility outage datasets into geospatial points rendered on a live interactive outage map, with ML models supporting predictive insights across mapped regions.</p>
-        </div>
-      </div>
-      <div class="xp fade">
-        <time>May 2026</time>
-        <div>
-          <h3>Mangyanese Communications — Fruits of Change Foundation</h3>
-          <p class="role">Volunteer Web Developer</p>
-          <p>Designed and built an 8-page e-commerce site from scratch, integrated Stripe payments, and deployed to production on a custom domain — live transactions, not a demo.</p>
-        </div>
-      </div>
-      <div class="xp fade">
-        <time>Jun — Sep 2025</time>
-        <div>
-          <h3>Maaco Autobody Shop</h3>
-          <p class="role">Parts Coordinator &amp; Administrator</p>
-          <p>Processed repair estimates, sourced supplier parts, managed inventory, and handled customer scheduling and payments.</p>
-        </div>
-      </div>
-      <div class="xp fade">
-        <time>2019 — 2025</time>
-        <div>
-          <h3>604 Moose Royal Canadian Air Cadets</h3>
-          <p class="role">Sergeant</p>
-          <p>Led and mentored junior cadets, delivered classroom instruction, and represented the squadron at public fundraising events.</p>
-        </div>
-      </div>
-
-      <div class="edu-block">
-        <div class="label fade" style="margin-bottom:22px"><i>●</i> Education</div>
-        <div class="xp fade">
-          <time>2024 — Present</time>
-          <div>
-            <h3>University of Alberta</h3>
-            <p class="role">B.Sc. Computer Science &amp; Mathematics</p>
-            <p>Algorithms, data structures and pure mathematics in parallel, applied outside the classroom as fast as I learn them inside it.</p>
-          </div>
-        </div>
-      </div>
-
-      <div class="edu-block">
-        <div class="label fade" style="margin-bottom:22px"><i>●</i> Certifications</div>
-        <ul class="cert-list fade">
-          <li>Certified ScrumMaster <span>ScrumAlliance</span></li>
-          <li>Azure AI Fundamentals <span>Microsoft</span></li>
-          <li>OCI Foundations <span>Oracle</span></li>
-          <li>Intro to Generative AI <span>Google</span></li>
-          <li>Python Certification <span>Python Institute</span></li>
-          <li>Agile Foundations <span>LinkedIn</span></li>
-        </ul>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="wrap contact" id="contact">
-  <div class="label fade"><i>05</i> Contact</div>
-  <div>
-    <h2 class="title-split">Let's build<br><span class="serif-i">something real.</span></h2>
-    <p class="sub fade">I'm looking for internships and open to freelance work. That being said, if your team ships real things, I want in.</p>
-    <div class="contact-ctas fade">
-      <a class="mail-btn" href="mailto:meherarush@gmail.com" data-l>
-        <span class="dot">→</span>
-        <span class="txt">meherarush@gmail.com</span>
-      </a>
-      <!-- TODO: add Meher-Burugula-Resume.pdf to this folder -->
-      <a class="mail-btn" href="Meher-Burugula-Resume.pdf" download data-l>
-        <span class="dot">↓</span>
-        <span class="txt">Download resume</span>
-      </a>
-    </div>
-  </div>
-  <div class="contact-foot">
-    <div class="col">
-      <div>© 2026 Meher Burugula</div>
-      <div>Calgary, AB — <span id="clock"></span></div>
-    </div>
-    <div class="col">
-      <a href="https://github.com/meherb0" target="_blank" rel="noopener" data-l>GitHub ↗</a><br>
-      <a href="https://www.linkedin.com/in/meherb/" target="_blank" rel="noopener" data-l>LinkedIn ↗</a>
-    </div>
-    <div class="col">
-      <a href="mailto:meherarush@gmail.com" data-l>meherarush@gmail.com</a>
-      <button class="copy-btn" id="copy-email" data-l>[ copy ]</button><br>
-      <a href="tel:+14034731743" data-l>(403) 473-1743</a>
-    </div>
-    <div class="col">
-      <button id="top-btn" data-l>Back to top ↑</button>
-    </div>
-  </div>
-</section>
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
-<script src="https://unpkg.com/lenis@1.1.14/dist/lenis.min.js"></script>
+<script src="universe.js"></script>
+<script src="pager.js"></script>
 <script src="script.js"></script>
+<script src="secrets.js"></script>
 </body>
 </html>
