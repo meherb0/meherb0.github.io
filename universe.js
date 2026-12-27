@@ -567,15 +567,15 @@
   }
   function holeOf(page){ const box = page.querySelector('.hole'); return { ...spot(box), tilt: +box.dataset.tilt, roll: +box.dataset.roll }; }
 
-  /* a mouse over the galaxy draws the hole after it, and tips the disk to face it. The box on the page
-     moves (see .hole in style.css), so the way in moves with it. */
+  /* a mouse over the galaxy gives the hole a small, slow pull its way, and tips the disk a touch. The box
+     on the page moves (see .hole in style.css), so the way in moves with it. */
   function follow(page, moving, dt){
     const box = page.querySelector('.hole');
     if (box !== chase.box){ chase.box?.removeAttribute('style'); Object.assign(chase, { box, x: 0, y: 0 }); }
-    const r = box.getBoundingClientRect(), reach = r.width / 2, soft = 1 - Math.exp(-dt * (moving ? 9 : 4.5));
+    const r = box.getBoundingClientRect(), reach = r.width / 2, soft = 1 - Math.exp(-dt * (moving ? 9 : 1.8));
     const dx = ((mouse.x / aspect + 1) * W / 2 - r.left - reach + chase.x) / reach, dy = ((1 - mouse.y) * H / 2 - r.top - reach + chase.y) / reach;
     const near = mouse.on && !moving ? 1 - smooth(Math.hypot(dx, dy), 0.3, 1) : 0;
-    for (const [k, to] of Object.entries({ x: dx * near * reach * 0.5, y: dy * near * reach * 0.5, near, tilt: -dy * near, roll: -dx * near })) chase[k] += (to - chase[k]) * soft;
+    for (const [k, to] of Object.entries({ x: dx * near * reach * 0.09, y: dy * near * reach * 0.09, near, tilt: -dy * near * 0.13, roll: -dx * near * 0.11 })) chase[k] += (to - chase[k]) * soft;
     box.style.setProperty('--x', `${chase.x.toFixed(2)}px`); box.style.setProperty('--y', `${chase.y.toFixed(2)}px`);
   }
 
@@ -584,8 +584,8 @@
     const a = holeOf(old), b = holeOf(fresh), t = smooth(q, 0.53, 0.75), g = { size: zoom(a.size, b.size, t) };
     a.y -= old.scrollTop / H * 2 * smooth(q, 0, 0.2);                                // scrolled out of sight, it comes back for the page
     for (const k of ['x', 'y', 'tilt', 'roll']) g[k] = mix(a[k], b[k], t);
-    g.tilt = Math.min(1.42, g.tilt + 0.07 * Math.sin(time * 0.37) - lean.y * 0.08 + chase.tilt * 0.9);      /* it sways by itself, never quite edge-on */
-    g.roll += 0.09 * Math.sin(time * 0.29) - lean.x * 0.06 + chase.roll * 0.8;
+    g.tilt = Math.min(1.42, g.tilt + 0.07 * Math.sin(time * 0.37) - lean.y * 0.04 + chase.tilt);      /* it sways by itself, never quite edge-on */
+    g.roll += 0.09 * Math.sin(time * 0.29) - lean.x * 0.03 + chase.roll;
     g.hole = mix(0.15, 0.075, smooth(g.size, 0.12, 0.6));
     g.dim = smooth(dive, 0.12, 0.42); g.tilt *= 1 - smooth(dive, 0, 0.5);                                              // diving in, the view swings over the disk and drops straight down
     g.feast = smooth(q, 0, 0.3) * (1 - smooth(q, 0.54, 0.76));                       // how hard it pulls
@@ -806,9 +806,9 @@
     if (!calm && !dive) follow(old, view.moving, dt);       // on the way in it stays where it was clicked
     const g = placeGalaxy(view);
     if (!calm){
-      time += dt; whirl += dt * (1 + 2 * chase.near); flow += dt * (0.011 + 0.12 * g.feast);
+      time += dt; whirl += dt * (1 + 0.5 * chase.near); flow += dt * (0.011 + 0.12 * g.feast);
       if (blast && blast.back !== null) spin -= dt * 2.6 * (1 - smooth(blast.back, 0.8, 2.4));      // it winds itself up again
-      if (!drag) spin += dt * (thrown - 0.2 - 0.4 * chase.near - 0.7 * g.feast - 0.5 * dive * (1 - dive));
+      if (!drag) spin += dt * (thrown - 0.2 - 0.7 * g.feast - 0.5 * dive * (1 - dive));
       thrown *= Math.exp(-dt * 1.6);
       const soft = 1 - Math.exp(-dt * 4);
       called += ((view.moving || !old.contains(door) ? 0 : door.matches(':hover,:focus-visible') ? 1.6 : 0.6) - called) * soft;
