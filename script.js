@@ -1,37 +1,36 @@
-/* ---------- the pointer: a star that leaves a comet's tail; over a link a moon orbits it ---------- */
+/* ---------- the pointer: a dot, and a ring that trails it and closes round anything you can click ---------- */
 (function(){
   if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return;
-  const [star, tail, moon, fade] = ['.star', '.tail', '.orbit circle', '#tail'].map(s => document.querySelector(`.cursor ${s}`));
   const root = document.documentElement, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const trail = Array.from({ length: 14 }, () => ({ x: 0, y: 0 }));      // the star, then points that each chase the one before
-  let seen = false, turn = 0, last = 0;
+  const dot = document.querySelector('.dot'), ring = document.querySelector('.ring'), SIZE = 26, HOLD = 3;      // HOLD: seconds, as in secrets.js
+  const now = { x: 0, y: 0, w: SIZE, h: SIZE, r: SIZE / 2 };             // the ring: its middle, size and corners
+  let x = 0, y = 0, seen = false, held = 0, last = 0;
   addEventListener('pointermove', e => {
     if (e.pointerType !== 'mouse') return;
-    trail[0].x = e.clientX; trail[0].y = e.clientY;
-    if (!seen){ trail.forEach(p => Object.assign(p, trail[0])); seen = true; root.classList.add('pointing'); }
+    x = e.clientX; y = e.clientY;
+    dot.style.transform = `translate(${x}px,${y}px)`;
+    if (!seen){ Object.assign(now, { x, y }); seen = true; root.classList.add('pointing'); }
   });
   root.addEventListener('mouseleave', () => { seen = false; root.classList.remove('pointing'); });
+  function around(link){                                    // where the ring wants to be
+    if (!link) return { x, y, w: SIZE, h: SIZE, r: SIZE / 2 };
+    const b = link.getBoundingClientRect(), mid = { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    if (!link.matches('.enter')) return { ...mid, w: b.width + 16, h: b.height + 10, r: 9 };
+    const left = 1 - held;                                  // held down, the ring round the black hole falls in on the pointer
+    return { x: x + (mid.x - x) * left, y: y + (mid.y - y) * left, w: b.width * left, h: b.height * left, r: b.width / 2 };
+  }
   (function follow(ms){
-    const dt = Math.min(0.05, (ms - last) / 1000), chase = 1 - Math.exp(-dt * 55), [head] = trail, end = trail.at(-1); last = ms;
-    star.setAttribute('transform', `translate(${head.x} ${head.y})`);
-    if (!still){
-      for (let i = 1; i < trail.length; i++) for (const k of ['x', 'y']) trail[i][k] += (trail[i - 1][k] - trail[i][k]) * chase;
-      const left = [], right = [];
-      trail.forEach((p, i) => {
-        const a = trail[Math.max(0, i - 1)], b = trail[Math.min(trail.length - 1, i + 1)], long = Math.hypot(a.x - b.x, a.y - b.y) || 1;
-        const half = 2.1 * (1 - i / (trail.length - 1)) * Math.min(1, long / 3), x = (a.y - b.y) / long * half, y = (b.x - a.x) / long * half;
-        left.push(`${p.x + x} ${p.y + y}`); right.unshift(`${p.x - x} ${p.y - y}`);
-      });
-      tail.setAttribute('d', `M${left.join('L')}L${right.join('L')}Z`);
-      for (const [k, v] of Object.entries({ x1: end.x, y1: end.y, x2: head.x, y2: head.y })) fade.setAttribute(k, v);
-      turn += dt * (root.classList.contains('holding') ? 14 : 3);
-    }
-    moon.setAttribute('cx', 22 * Math.cos(turn)); moon.setAttribute('cy', 8.5 * Math.sin(turn));
+    const dt = Math.min(0.05, (ms - last) / 1000), link = document.querySelector('a:hover,button:not(#name):hover'); last = ms;
+    held = root.classList.contains('holding') ? Math.min(1, held + dt / HOLD) : 0;
+    const to = around(link), soft = still ? 1 : 1 - Math.exp(-dt * (link ? 17 : 13));
+    for (const k in to) now[k] += (to[k] - now[k]) * soft;
+    ring.classList.toggle('on', !!link);
+    Object.assign(ring.style, { width: `${now.w}px`, height: `${now.h}px`, borderRadius: `${now.r}px`, transform: `translate(${now.x - now.w / 2}px,${now.y - now.h / 2}px)` });
     requestAnimationFrame(follow);
   })(0);
 })();
 
-/* ---------- Calgary clock ---------- */
+/* ---------- the time in Edmonton ---------- */
 const clock = document.getElementById('clock');
 const tick = () => { clock.textContent = new Date().toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Edmonton' }) + ' right now'; };
 tick(); setInterval(tick, 30000);

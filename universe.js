@@ -797,7 +797,7 @@
       gl.drawArrays(gl.POINTS, 0, dust.count);
       if ((sparks.age += dt / 1.1) >= 1) sparks = null;
     }
-    held = clamp(held + (pressed ? dt / 5 : -dt * 1.6));
+    held = clamp(held + (pressed ? dt / 3 : -dt * 1.6));
   }
 
   function draw(view, dt){

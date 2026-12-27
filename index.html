@@ -47,7 +47,7 @@
 
 <section class="page" id="top" data-name="Home">
   <i class="hole" data-tilt="1.2" data-roll="-0.3"><a class="enter" href="#inside" draggable="false"><span>My socials<br>and resume</span><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M96 94C98 52 62 60 14 12"/><path d="M13 34L12 10L35 13"/></svg></a></i>
-  <p class="hero-role">Full-stack developer<br>CS &amp; Mathematics<br>Calgary, Canada</p>
+  <p class="hero-role">Full-stack developer<br>CS &amp; Mathematics<br>Edmonton, Canada</p>
   <h1><button id="name" type="button">Meher<br>Burugula</button></h1>
   <div class="hero-foot">
     <p>I study Computer Science at the University of Alberta, and I love to create. Every project here is something I built, from the blueprints up.</p>
@@ -80,7 +80,7 @@
       <dl class="facts">
       <div><dt>Degree</dt><dd>B.Sc. Computer Science + Mathematics</dd></div>
       <div><dt>University</dt><dd>University of Alberta</dd></div>
-      <div><dt>Based in</dt><dd>Calgary, AB, Canada</dd></div>
+      <div><dt>Based in</dt><dd>Edmonton, AB, Canada</dd></div>
       <div><dt>Currently</dt><dd>Teaching robotics at Steamoji</dd></div>
       </dl>
     </div>
@@ -288,7 +288,7 @@
   <i class="hole" data-tilt="1.16" data-roll="0.3"></i>
   <div class="contact-main">
     <h2>Let's build something real.</h2>
-    <p>I'm looking for internships and open to freelance work. That being said, if your team ships real things, I want in.</p>
+    <p>I'm looking for my next internship, and I take freelance work too. If you're building something people will use, I want to help ship it.</p>
     <div class="ctas">
       <a class="btn solid" href="mailto:meherarush@gmail.com">meherarush@gmail.com</a>
       <a class="btn" href="Meher%20Burugula%20Resume.pdf" download>Download resume ↓</a>
@@ -296,7 +296,7 @@
   </div>
   <footer>
   <p>© 2026 Meher Burugula</p>
-  <p>Calgary, AB<br><span id="clock"></span></p>
+  <p>Edmonton, AB<br><span id="clock"></span></p>
   <p><a href="https://github.com/meherb0" target="_blank" rel="noopener">GitHub ↗</a><br><a href="https://www.linkedin.com/in/meherb/" target="_blank" rel="noopener">LinkedIn ↗</a></p>
   <p><button id="copy-email" type="button">Copy email</button><br><a href="tel:+14034731743">(403) 473-1743</a></p>
   </footer>
@@ -316,7 +316,7 @@
         <li><a href="https://www.linkedin.com/in/meherb/" target="_blank" rel="noopener"><b>LinkedIn ↗</b><span>meherb</span></a></li>
         <li><a href="mailto:meherarush@gmail.com"><b>Email ↗</b><span>meherarush@gmail.com</span></a></li>
       </ul>
-      <p class="hint">I wonder what happens if I hold the black hole for more than 5 seconds?</p>
+      <p class="hint">I wonder what happens if I hold the black hole for more than 3 seconds?</p>
     </div>
     <div>
       <h2>Contents</h2>
@@ -327,15 +327,9 @@
 
 <div class="found" role="status"></div>
 
-<!-- the mouse pointer: a small star with a comet's tail; over anything you can click, a moon orbits it -->
-<svg class="cursor" aria-hidden="true">
-  <linearGradient id="tail" gradientUnits="userSpaceOnUse"><stop stop-color="#2ee07f" stop-opacity="0"/><stop offset=".6" stop-color="#7df0b2" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity=".9"/></linearGradient>
-  <path class="tail" fill="url(#tail)"/>
-  <g class="star">
-    <g class="orbit"><ellipse rx="22" ry="8.5"/><circle r="2.6"/></g>
-    <path class="glint" d="M0-12C.7-2.1 2.1-.7 12 0C2.1.7.7 2.1 0 12C-.7 2.1-2.1.7-12 0C-2.1-.7-.7-2.1 0-12Z"/>
-  </g>
-</svg>
+<!-- the mouse pointer: a dot, and a ring that trails it and closes round anything you can click -->
+<div class="ring" aria-hidden="true"></div>
+<div class="dot" aria-hidden="true"></div>
 
 <script src="universe.js"></script>
 <script src="pager.js"></script>

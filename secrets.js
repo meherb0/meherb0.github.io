@@ -1,6 +1,6 @@
 /* ============ four secrets ============
    The ball: press 0, or tap the MB logo five times. A shooting star: catch one. The meteor shower: click
-   the name. The explosion: hold the black hole on the first page for five seconds.
+   the name. The explosion: hold the black hole on the first page for three seconds.
    universe.js draws them; this file listens, counts and says well done. */
 (function(){
   const root = document.documentElement, space = window.space;
@@ -63,7 +63,7 @@
     hold = setTimeout(() => {
       release(); exploding = true; close(); window.explosion.explode();
       calls = setTimeout(() => { after = true; find('hole'); }, still ? 500 : 1900);
-    }, 5000);
+    }, 3000);
   });
   addEventListener('pointermove', e => { if (hold && Math.hypot(e.clientX - x, e.clientY - y) > 12) release(); });
   ['pointerup', 'pointercancel', 'blur'].forEach(n => addEventListener(n, release));
