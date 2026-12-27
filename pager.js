@@ -42,6 +42,7 @@
   const STRETCH = { '100%': 'normal', '112.5%': 'semi-expanded', '125%': 'expanded' };
   const paper = [0, 1].map(() => document.createElement('canvas').getContext('2d'));
   const range = document.createRange();
+  const slant = el => { const note = el.closest('.note'); return note ? parseFloat(getComputedStyle(note).rotate) * Math.PI / 180 : 0; };      // only the sticky notes are tilted
   function paint(page, c){
     const W = innerWidth, H = space.height(), scale = Math.min(devicePixelRatio, W > 900 ? 1.5 : 2);
     c.canvas.width = Math.round(W * scale); c.canvas.height = Math.round(H * scale); c.scale(scale, scale);
@@ -61,24 +62,34 @@
           c.strokeStyle = s.stroke; c.lineWidth = parseFloat(s.strokeWidth) / m.a; c.lineCap = c.lineJoin = 'round'; c.stroke(new Path2D(n.getAttribute('d')));
           c.restore(); continue;
         }
+        c.save();
+        const turn = slant(n); let box = r;
+        if (turn){                                          // its rect is the upright one around it: draw it straight, about the same middle
+          c.translate(r.left + r.width / 2, r.top + r.height / 2); c.rotate(turn);
+          const width = n.offsetWidth, height = n.offsetHeight; box = { left: -width / 2, top: -height / 2, bottom: height / 2, width, height };
+        }
         c.beginPath();
-        round ? c.arc(r.left + r.width / 2, r.top + r.height / 2, r.width / 2 - top / 2, 0, 7) : c.rect(r.left + top / 2, r.top + top / 2, r.width - top, r.height - top);
+        round ? c.arc(box.left + box.width / 2, box.top + box.height / 2, box.width / 2 - top / 2, 0, 7) : c.rect(box.left + top / 2, box.top + top / 2, box.width - top, box.height - top);
         if (s.backgroundColor !== 'rgba(0, 0, 0, 0)'){ c.fillStyle = s.backgroundColor; c.fill(); }
         if (side('Left')){ c.strokeStyle = s.borderTopColor; c.lineWidth = top; c.stroke(); }
         else {
-          if (top){ c.fillStyle = s.borderTopColor; c.fillRect(r.left, r.top, r.width, top); }
-          if (bottom){ c.fillStyle = s.borderBottomColor; c.fillRect(r.left, r.bottom - bottom, r.width, bottom); }
+          if (top){ c.fillStyle = s.borderTopColor; c.fillRect(box.left, box.top, box.width, top); }
+          if (bottom){ c.fillStyle = s.borderBottomColor; c.fillRect(box.left, box.bottom - bottom, box.width, bottom); }
         }
+        c.restore();
       } else if (n.data.trim()){
         const s = getComputedStyle(n.parentElement);
         c.globalAlpha = 1; c.fillStyle = s.color;
         c.font = `${s.fontWeight} ${STRETCH[s.fontStretch]} ${s.fontSize} ${s.fontFamily}`;
-        const rise = c.measureText('x').fontBoundingBoxAscent;
+        const { fontBoundingBoxAscent: rise, fontBoundingBoxDescent: fall } = c.measureText('x'), turn = slant(n.parentElement);
         for (let i = 0; i < n.data.length; i++){
           if (!n.data[i].trim()) continue;
           range.setStart(n, i); range.setEnd(n, i + 1);
           const r = range.getBoundingClientRect();
-          if (seen(r)) c.fillText(n.data[i], r.left, r.top + rise);
+          if (!seen(r)) continue;
+          if (!turn){ c.fillText(n.data[i], r.left, r.top + rise); continue; }
+          c.save(); c.translate(r.left + r.width / 2, r.top + r.height / 2); c.rotate(turn);
+          c.fillText(n.data[i], -c.measureText(n.data[i]).width / 2, (rise - fall) / 2); c.restore();
         }
       }
     }

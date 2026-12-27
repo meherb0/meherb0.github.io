@@ -3,6 +3,8 @@
   font-family:'Archivo';src:url(fonts/archivo.woff2) format('woff2');
   font-weight:100 900;font-stretch:62% 125%;font-display:block;
 }
+/* handwriting for the sticky notes. Licence in fonts/LICENSE-Caveat.txt */
+@font-face{font-family:'Caveat';src:url(fonts/caveat.woff2) format('woff2');font-weight:700;font-display:block}
 :root{
   --black:#030403;
   --ink:#fff;
@@ -164,7 +166,7 @@ dd{font-weight:600}
 .index a:hover b{color:var(--green)}
 .project .hole{width:min(12vw,20svh);right:7vw;top:1svh}
 .project .planet{width:min(28vw,46svh);right:12.5vw;top:calc(52svh - var(--nav));translate:0 -50%}
-.panel{width:min(46%,40rem);margin:auto 0;display:flex;flex-direction:column}
+.panel{position:relative;width:min(46%,40rem);margin:auto 0;display:flex;flex-direction:column}
 .when{font-weight:600;color:var(--soft)}
 .project h2{font-weight:800;font-size:5.4rem;letter-spacing:-.045em;margin:.5rem 0 .8rem -.04em}
 .sub{font-size:1.35rem;font-weight:550;line-height:1.3;letter-spacing:-.01em;text-wrap:balance}
@@ -175,8 +177,12 @@ dd{font-weight:600}
 .panel li b{color:#fff}
 .stack{font-weight:600;margin-bottom:1.2rem}
 .soon{color:var(--soft);font-weight:600}
-.pulse{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--green);margin-right:10px;animation:pulse 1.8s ease-in-out infinite}
-@keyframes pulse{50%{opacity:.35}}
+/* a sticky note on the projects still being built, held by a strip of tape */
+.note{
+  position:absolute;right:-2.4rem;top:-1.5rem;width:7.6rem;height:7.2rem;display:grid;place-content:center;rotate:6deg;
+  font:700 1.55rem/1 'Caveat';text-align:center;color:#07180e;background:#a9f0c6;box-shadow:0 14px 30px rgba(0,0,0,.6);
+}
+.note i{position:absolute;left:50%;top:-.55rem;width:3rem;height:1.15rem;margin-left:-1.5rem;background:rgba(255,255,255,.55)}
 
 /* ============ experience, education ============ */
 .xp-head p{margin-top:.8rem;max-width:68ch;font-size:1.1rem;line-height:1.4;font-weight:500;color:var(--soft)}
@@ -339,6 +345,7 @@ main,#universe{transition:opacity .5s}
   #work .planet{width:104vw;left:50%;right:auto;top:26svh;translate:-50% -50%}
   .project .planet{width:min(52vw,27svh);left:50%;right:auto;top:20svh;translate:-50% -50%}
   .panel{width:auto;margin:41svh 0 0}
+  .note{right:0;top:-5.6rem;width:6.6rem;height:6.2rem;font-size:1.35rem}
   .project h2{font-size:min(15vw,4.6rem)}
   .xp{padding:1.4rem 0}
   .xp h3{font-size:1.4rem}
@@ -357,13 +364,13 @@ main,#universe{transition:opacity .5s}
 @media(max-height:480px){
   .hero-role{display:none}
   .panel{margin-top:0;width:60%}
+  .note{right:-2.8rem;top:.5rem}
   .enter span{left:158%;right:auto;top:52%}
   .enter svg{left:98%;right:auto;top:46%;height:44%;transform:none}
   .inside-main{grid-template-columns:1fr 1fr}
   .project .planet{left:auto;right:8vw;top:34svh;translate:0 -50%}
 }
 @media(prefers-reduced-motion:reduce){
-  .pulse{animation:none}
   *,::before,::after{transition:none!important}
   .paged .inside{transition:opacity .3s!important}
   main,#universe{transition:opacity .5s!important}
