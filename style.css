@@ -257,7 +257,7 @@ main,#universe{transition:opacity .5s}
 .found.on{opacity:1;visibility:visible;translate:none;transition:opacity .4s,translate .6s var(--out)}
 .found b{font-size:1.2rem;letter-spacing:-.01em;line-height:1.3}
 .found span{color:var(--soft)}
-.found.after{inset:0;margin:auto;height:fit-content;padding:1.7rem 2.2rem 1.8rem;cursor:default}      /* after the explosion it is all there is */
+.found.after{inset:50% 0 auto;margin:auto;transform:translateY(-50%);padding:1.7rem 2.2rem 1.8rem;cursor:default}      /* after the explosion it is all there is */
 .found.after b{font-size:1.5rem}
 .found button{justify-self:center;margin-top:1.1rem;padding:.6rem 1.1rem;border:1.5px solid rgba(255,255,255,.4);font-size:.9375rem;font-weight:650;transition:background .3s,color .3s}
 .found button:hover{background:#fff;color:#000}
