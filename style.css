@@ -133,8 +133,6 @@ dd{font-weight:600}
 .statement{font-size:2.7rem;font-weight:700;font-stretch:112.5%;letter-spacing:-.03em;line-height:1.04;color:var(--faint);text-indent:-.42em}
 .statement b{display:block;font-weight:700;color:#fff;text-indent:0}
 .cite{margin-top:1.4rem;font-weight:600;color:var(--soft)}
-.meaning{margin-top:.5rem;max-width:44ch;font-weight:500}
-.meaning b{color:var(--green)}
 .prose p{color:var(--soft)}
 .prose p+p{margin-top:.8em}
 .prose p:first-child{font-size:1.3rem;line-height:1.36;font-weight:500;color:#fff}
