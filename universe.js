@@ -554,6 +554,25 @@
       a = 1.0 - exp(-1.5 * a * light * smoothstep(1.0, 0.5, r));
       gl_FragColor = vec4(mix(vec3(0.3, 0.98, 0.6), vec3(1.0), smoothstep(0.25, 0.8, a)) * a, a);
     }`, ['p']);
+  /* the light they throw. "field" holds how far every spot is from the nearest line. When the letters are done the light swells
+     over the whole sky, with rays, while everything else dims; then it settles into a steady glow round them. It keeps off the name */
+  const GLOW = build(SCREEN, `
+    varying vec2 at; uniform vec2 centre; uniform vec4 words[2]; uniform float size, flare, lit, alpha, time; uniform sampler2D field, noise; ${DITHER}
+    float away(vec2 d){ return texture2D(field, d / vec2(6.0, 4.0) + 0.5).r * 2.0; }
+    void main(){
+      vec2 d = (at - centre) / size; float far = length(d), f = away(d), off = 9.0;
+      for (int i = 0; i < 2; i++) off = min(off, length(max(abs(at - words[i].xy) - words[i].zw, 0.0)) / size);
+      float spill = 0.0, glow = (1.15 * exp(-f * mix(15.0, 21.0, flare)) + 0.62 * exp(-f * 4.0)) * (1.0 + 0.45 * flare) * mix(0.1, 1.0, smoothstep(0.0, 0.5, off));
+      if (flare > 0.0){
+        float rays = 0.0, turn = atan(d.y, d.x) / 6.28318, start = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+        for (int i = 0; i < 20; i++){ float s = (float(i) + start) / 20.0; rays += exp(-away(d * (1.0 - 0.85 * s)) * 17.0) * (1.0 - s); }
+        rays *= 0.1 * (0.3 + 1.4 * texture2D(noise, vec2(turn * 3.0 + time * 0.012, 0.4 - time * 0.008)).r) * exp(-far * 0.22);
+        spill = flare * (0.4 * exp(-f * 1.8) + 0.62 * exp(-far * 0.42) + 2.7 * rays + 0.6 * exp(-abs(d.y) * 13.0 - abs(d.x) * 0.45)) * mix(0.38, 1.0, smoothstep(0.0, 2.0, off));
+      }
+      /* white only close to the lines, so the letters keep their shape in all that light */
+      vec3 c = 1.0 - exp(-lit * 1.5 * (mix(vec3(0.06, 0.85, 0.42), vec3(0.85, 1.0, 0.93), smoothstep(0.7, 1.9, glow)) * glow + vec3(0.06, 0.72, 0.36) * min(spill, 1.5)));
+      gl_FragColor = vec4(c + dither() * step(0.002, c.g), 0.78 * flare) * alpha;
+    }`, ['p']);
   /* a puff of sparks */
   const SPARKS = build(`
     attribute vec4 p; uniform vec2 centre; uniform float aspect, age, reach, grain; varying vec3 tint; varying float alpha;
@@ -770,6 +789,15 @@
   const links = [[0, 4, 1.8], [0, 5, 1.8], [1, 6, 1.9], [6, 5, 2.4], [2, 7, 2], [2, 9, 2], [3, 7, 2.1], [3, 11, 2.1], [7, 8, 2.5], [9, 10, 2.5], [10, 7, 3], [11, 8, 2.6]];
   const signLines = upload(links.flatMap(([a, b, when]) => [[0, -1], [1, -1], [0, 1], [1, -1], [1, 1], [0, 1]].map(p => [...p, when, ...SIGN[a].slice(0, 2), ...SIGN[b].slice(0, 2)])).flat(), 7);
   const signStars = upload(SIGN.flatMap(([x, y, when], i) => [x, y, i < 5 ? 2 : 0.9, when ?? Math.min(...links.filter(l => l[1] === i).map(l => l[2] + 0.45))]), 4);
+
+  const field = gl.createTexture();                         // 6 by 4 across, two units deep: how far to the nearest line
+  gl.bindTexture(gl.TEXTURE_2D, field);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 192, 128, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(192 * 128).map((_, i) => {
+    const x = (i % 192 + 0.5) / 32 - 3, y = (Math.floor(i / 192) + 0.5) / 32 - 2;
+    return Math.min(255, 127.5 * Math.min(...links.map(([a, b]) => { const [ax, ay] = SIGN[a], [bx, by] = SIGN[b], dx = bx - ax, dy = by - ay, t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)); return Math.hypot(x - ax - dx * t, y - ay - dy * t); })));
+  }));
+  for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
 
   const splinters = upload(Array.from({ length: phone ? 1000 : 2200 }, () => { const s = [rnd() * TAU, 0.08 + Math.pow(rnd(), 1.4) * 0.92, rnd()]; return [...s, 0, ...s, 1]; }).flat(), 4);
   const CUT = phone ? [38, 76] : [88, 54], pieces = upload(Array.from({ length: CUT[0] * CUT[1] }, (_, i) => {
@@ -1053,6 +1081,8 @@
     if ((birth += dt) > COLLAPSE + 2) birth = null;
   }
   /* five lights leave the hole, one for each secret; the lines join them */
+  const words = [...document.getElementById('name').childNodes].filter(n => n.nodeType === 3).map(n => { const r = document.createRange(); r.selectNode(n); return r; });
+  const flaring = () => smooth(sign, 3.2, 4.6) * (1 - smooth(sign, 6.4, 8.8));      // one slow swell
   function drawSign(g, dt, seen, rest){
     const { x, y, size } = spot(document.querySelector('.sign')), at = { x: x + lean.x * 0.008, y: y - lean.y * 0.008 }, across = size * H;
     if (!calm) SIGN.slice(0, 5).forEach(([sx, sy, when]) => {
@@ -1062,9 +1092,16 @@
       const fly = v => { const e = 1 - (1 - clamp(v)) ** 2, arc = 0.16 * Math.sin(Math.PI * e); return [from[0] + path[0] * e + path[1] * arc, from[1] + path[1] * e - path[0] * arc]; };
       drawMeteor(fly(s), fly(s - 0.35), { size: wide ? 0.012 : 0.01 }, 1.3 * smooth(s, 0, 0.2) * (1 - smooth(s, 1, 1.35)), 0.7, 0.5);
     });
-    const pulse = smooth(sign, 3.3, 3.6) * (1 - smooth(sign, 3.6, 5.2)), alpha = seen * mix(1, 0.62, smooth(sign, 3.6, 5.5));
-    setAt(use(LINES, signLines, 3, 4), at, { size, age: sign, thick: Math.max(14, across * 0.1) / H, alpha: alpha * (0.75 + 1.2 * pulse) }); gl.drawArrays(gl.TRIANGLES, 0, signLines.count);
-    setAt(use(LIGHTS, signStars, 4), at, { size, age: sign, time, grain: Math.max(1.6, across * 0.012) * dpr, alpha: alpha * (1.15 + 1.2 * pulse) }); gl.drawArrays(gl.POINTS, 0, signStars.count);
+    const flare = flaring(), box = r => [((r.left + r.right) / W - 1) * aspect, 1 - (r.top + r.bottom) / H, (r.right - r.left) / H, (r.bottom - r.top) / H * 0.7];      // a line of the name: the letters are lower than their box
+    let u = use(GLOW, screenMesh, 2); setAt(u, at, { size, flare, time, lit: smooth(sign, 1.8, 3.4), alpha: seen });
+    gl.uniform4fv(u['words[0]'], words.flatMap(w => box(w.getBoundingClientRect())));
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, field); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(u.field, 1);
+    if (!flare){ gl.enable(gl.SCISSOR_TEST); gl.scissor(((at.x - 2 * size) / aspect + 1) * canvas.width / 2, (at.y - 1.5 * size + 1) * canvas.height / 2, 2 * size * canvas.height, 1.5 * size * canvas.height); }      // settled, it lights only what is near
+    gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST);
+    gl.blendFunc(gl.ONE, gl.ONE);                           // light on light
+    setAt(use(LINES, signLines, 3, 4), at, { size, age: sign, thick: Math.max(14, across * 0.1) * 1.25 / H, alpha: seen * (1.6 + 0.7 * flare) }); gl.drawArrays(gl.TRIANGLES, 0, signLines.count);
+    setAt(use(LIGHTS, signStars, 4), at, { size, age: sign, time, grain: Math.max(1.6, across * 0.012) * (1 + 0.8 * flare) * dpr, alpha: seen * (1.6 + 1.4 * flare) }); gl.drawArrays(gl.POINTS, 0, signStars.count);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     if (rest) sign += dt;
   }
 
@@ -1278,12 +1315,14 @@
     const falling = !calm && !dive && !blast && birth === null;
     if (falling && !storm) drawMeteors(dt);
     if (system > 0.004) drawSystem(cam, system, stop, g.feast);
+    const top = document.getElementById('top');             // the constellation belongs to the first page, and waits for that to be at rest
+    const seen = sign === null ? 0 : Math.max(old === top ? 1 - smooth(q, 0, 0.15) : 0, fresh === top ? smooth(q, 0.85, 1) : 0) * (1 - smooth(dive, 0, 0.1)) * (blast ? smooth(blast.back ?? 0, 2.4, 3) : 1);
+    g.glow -= 0.58 * seen * smooth(sign, 6.4, 8.8);         // from then on it is the brightest thing there, so the disk burns lower
     drawGalaxy(g);
     if (birth !== null) drawBirth(g, dt);
-    if (sign !== null){                                     // it belongs to the first page, and waits for that to be at rest
-      const top = document.getElementById('top'), seen = Math.max(old === top ? 1 - smooth(q, 0, 0.15) : 0, fresh === top ? smooth(q, 0.85, 1) : 0) * (1 - smooth(dive, 0, 0.1)) * (blast ? smooth(blast.back ?? 0, 2.4, 3) : 1);
-      if (seen) drawSign(g, dt, seen, !view.moving && !dive && !blast && birth === null);
-    }
+    const rest = seen > 0 && !view.moving && !dive && !blast && birth === null;
+    if (seen) drawSign(g, dt, seen, rest);
+    document.documentElement.classList.toggle('shining', rest && sign > 3.2 && sign < 6.8);
     if (dive){
       u = use(INSIDE, screenMesh, 2);
       gl.uniform2f(u.centre, g.x, g.y); gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.radius, g.size * g.hole); gl.uniform1f(u.full, 1.2 * Math.hypot(aspect, 1)); gl.uniform1f(u.time, time); gl.uniform1f(u.texel, 2 / H);

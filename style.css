@@ -230,6 +230,10 @@ main,#universe{transition:opacity .5s}
 .dust .page.on{opacity:0;pointer-events:none}      /* the page is drawn as dust, then shows again in the same place */
 #top>:not(h1){transition:opacity 1.6s}
 .storm #top>:not(h1){opacity:.22}                         /* all eyes on the name */
+#name{transition:opacity 1.2s}
+.shining nav,.shining .rail{opacity:.3}
+.shining #top>:not(h1){opacity:.22}
+.shining #name{opacity:.55}                              /* nothing outshines the constellation while it swells */
 .out{position:sticky;top:0;flex:none;display:flex;align-items:center;gap:12px;align-self:flex-end;min-height:44px;font-weight:600}
 .out i{display:grid;place-items:center;width:40px;height:40px;border:1.5px solid var(--line);border-radius:50%;transition:border-color .3s,box-shadow .3s,transform .5s var(--out)}
 .out:hover i{border-color:var(--green);box-shadow:0 0 22px rgba(46,224,127,.45);transform:rotate(90deg)}
