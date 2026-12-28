@@ -43,12 +43,12 @@
   const paper = [0, 1].map(() => document.createElement('canvas').getContext('2d'));
   const range = document.createRange();
   const slant = el => { const note = el.closest('.note'); return note ? parseFloat(getComputedStyle(note).rotate) * Math.PI / 180 : 0; };      // only the sticky notes are tilted
-  function paint(page, c){
+  function paint(page, c, only = page){                     // only: just this part of it
     const W = innerWidth, H = space.height(), scale = Math.min(devicePixelRatio, W > 900 ? 1.5 : 2);
     c.canvas.width = Math.round(W * scale); c.canvas.height = Math.round(H * scale); c.scale(scale, scale);
     const frame = page.getBoundingClientRect(), seen = r => r.bottom > frame.top && r.top < frame.bottom && r.width;
     c.beginPath(); c.rect(frame.left, frame.top, frame.width, frame.height); c.clip();
-    const walk = document.createTreeWalker(page, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    const walk = document.createTreeWalker(only, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
     while (walk.nextNode()){
       const n = walk.currentNode;
       if (n.nodeType === 1){
@@ -100,6 +100,8 @@
     }
     return c.canvas;
   }
+
+  window.paintName = () => paint(pages[0], paper[0], document.getElementById('name'));      // for universe.js, which breaks it
 
   /* ---------- changing page ---------- */
   function show(){ pages.forEach((p, i) => p.classList.toggle('on', !way && i === old && (!gone || calm))); }

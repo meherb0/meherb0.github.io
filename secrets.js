@@ -54,8 +54,10 @@
   /* ---------- the meteor shower: a click on the name, not a drag across it or a star caught in front of it ---------- */
   name.addEventListener('click', e => {
     if (e.detail && (caught || Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) > 8)) return;
-    space?.shower(); setTimeout(find, still ? 0 : 5200, 'shower');
+    still ? find('shower') : space.shower();
   });
+
+  addEventListener('showered', () => find('shower'));      // once the name is whole again
 
   /* ---------- the explosion ---------- */
   let hold = null, since = 0, x = 0, y = 0, exploding = false, calls;

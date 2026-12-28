@@ -419,6 +419,32 @@
     varying vec2 uv; varying float alpha, heat; uniform sampler2D page;
     void main(){ vec4 c = texture2D(page, uv); gl_FragColor = vec4(mix(c.rgb, vec3(0.85, 1.0, 0.92) * c.a, heat * 0.7), c.a) * alpha; }`, ['p', 'a']);
 
+  /* the name under fire: triangles cut from its painted letters. Each knows when it is hit, which way it flies and when it is home again */
+  const RUBBLE = build(`
+    attribute vec4 p, a, b;                                /* corner and middle; hit, home and flight; chance, which corner, how cracked and since when */
+    uniform vec2 centre, area; uniform float aspect, age; varying vec2 uv; varying vec3 rim; varying float heat, crack, lit;
+    void main(){
+      float t = max(0.0, age - a.x), back = clamp((age - a.y + 1.0) / 1.0, 0.0, 1.0), ease = back * back * (3.0 - 2.0 * back), away = (1.0 - exp(-2.6 * t)) * (1.0 - ease);
+      float spin = (b.x - 0.5) * 9.0 * away, flip = cos(away * (4.0 + 9.0 * fract(b.x * 7.0)));
+      vec2 e = p.xy - p.zw; e = vec2(e.x * cos(spin) - e.y * sin(spin), e.x * sin(spin) + e.y * cos(spin)); e.y *= mix(1.0, flip, min(1.0, away * 3.0));
+      vec2 fly = a.zw * (away + 0.1 * t * (1.0 - ease)); float curl = 1.1 * ease * (1.0 - ease) * 4.0 * (b.x - 0.3);      /* home along a curve */
+      fly = vec2(fly.x * cos(curl) - fly.y * sin(curl), fly.x * sin(curl) + fly.y * cos(curl));
+      vec2 at = centre + p.zw + fly + e * (1.0 + away * (fract(b.x * 13.0) - 0.25));
+      uv = (p.xy + centre - vec2(-aspect, 1.0)) / vec2(2.0 * aspect, -2.0) - area;
+      rim = vec3(step(b.y, 0.5), step(0.5, b.y) * step(b.y, 1.5), step(1.5, b.y));
+      heat = step(0.001, t) * (0.25 + 0.75 * exp(-1.5 * t)) * (1.0 - ease); lit = 1.3 * exp(-pow((age - a.y) * 5.0, 2.0)) * step(0.001, t);
+      crack = b.z * smoothstep(0.0, 0.05, age - b.w) * (0.35 + 0.65 * exp(-1.2 * max(0.0, age - b.w))) * (1.0 - smoothstep(-0.9, 0.0, age - a.y));
+      gl_Position = vec4(at / vec2(aspect, 1.0), 0.0, 1.0);
+    }`, `
+    varying vec2 uv; varying vec3 rim; varying float heat, crack, lit; uniform sampler2D page;
+    void main(){
+      vec4 c = texture2D(page, uv); float edge = min(rim.x, min(rim.y, rim.z)), line = exp(-edge * 16.0);
+      vec3 hot = mix(vec3(0.1, 0.85, 0.45), vec3(0.85, 1.0, 0.92), smoothstep(0.75, 1.0, heat) + 0.5 * line);
+      vec3 tint = mix(c.rgb, hot * c.a, min(1.0, heat * 1.15 + lit));
+      tint = mix(tint, vec3(0.03, 0.62, 0.32) * c.a, min(1.0, crack * line * 1.4));
+      gl_FragColor = vec4(tint, c.a);
+    }`, ['p', 'a', 'b']);
+
   /* the constellation: lines that grow from star to star, and the stars. Both know when they light up */
   const LINES = build(`
     attribute vec3 p; attribute vec4 a; uniform vec2 centre; uniform float aspect, size, age, thick; varying vec2 q; varying float grown;
@@ -505,7 +531,7 @@
   function use(shader, mesh, ...sizes){                     // sizes: floats per attribute
     gl.useProgram(shader.program); gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buffer);
     const stride = sizes.reduce((a, b) => a + b) * 4; let offset = 0;
-    [0, 1].forEach(i => sizes[i] ? gl.enableVertexAttribArray(i) : gl.disableVertexAttribArray(i));
+    [0, 1, 2].forEach(i => sizes[i] ? gl.enableVertexAttribArray(i) : gl.disableVertexAttribArray(i));
     sizes.forEach((n, i) => { gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride, offset); offset += n * 4; });
     return shader.u;
   }
@@ -640,14 +666,14 @@
   })();
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
-  /* ---------- the net for page sheets, and the two sheets ---------- */
+  /* ---------- the net for page sheets, the two sheets, and one for the name ---------- */
   const NET = phone ? [56, 110] : [150, 96], net = upload(Array.from({ length: (NET[0] + 1) * (NET[1] + 1) }, (_, i) => [i % (NET[0] + 1) / NET[0], Math.floor(i / (NET[0] + 1)) / NET[1]]).flat(), 2);
   const weave = new Uint16Array(NET[0] * NET[1] * 6);
   for (let y = 0, k = 0; y < NET[1]; y++) for (let x = 0; x < NET[0]; x++, k += 6){
     const a = y * (NET[0] + 1) + x, b = a + NET[0] + 1; weave.set([a, a + 1, b, a + 1, b + 1, b], k);
   }
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, weave, gl.STATIC_DRAW);
-  const sheets = [0, 1].map(() => {
+  const sheets = [0, 1, 2].map(() => {
     const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -676,6 +702,8 @@
   let star = null, nextStar = 14, meteors = [], ball = null, clovers = null, sparks = null, pressed = false, held = 0;     // held: 0 to 1 while someone holds the hole down
   let birth = null, sign = null;                            // the birth of the hole, and the constellation: seconds since each began
   const NOVA = 1.45, COLLAPSE = 3.8;                        // the birth: when the giant star explodes, and when the neutron star it leaves gives way
+  let storm = null, wreck = null;                           // the meteor shower, and the name while it is in pieces
+  const SMASH = 6, WHOLE = 8.9;                             // the shower: when the great fireball hits the name, and when the name is whole again
   let blast = null;                                         // the explosion: seconds since it went off, and since it was asked back (null until then)
 
   function resize(){                                       // checked every frame
@@ -721,6 +749,7 @@
     g.flare = smooth(q, 0.38, 0.55) * (1 - smooth(q, 0.57, 0.74)) + called * 0.3;   // the ring lights up as the last of the page goes in, and to be clicked
     const breath = (0.5 - 0.5 * Math.cos(time * 1.9)) * mix(0.4, 1, clamp(called / 0.6)) * (1 - g.feast) * (1 - smooth(dive, 0, 0.15));   // a slow pulse, loudest on the first page, held while pages move
     g.hole *= 1 + 0.12 * breath; g.glow = 0.45 * breath; g.flare += 0.5 * breath;
+    if (wreck && storm.age > SMASH){ const shake = 0.014 * Math.exp(-4.5 * (storm.age - SMASH)); g.x += shake * Math.sin(time * 71); g.y += shake * Math.sin(time * 89 + 1); }
     /* held down it strains and shakes */
     g.flare += held * held * 5 + (sparks?.swish ? 1.6 * (1 - sparks.age) : 0); g.glow += held * held * 3;
     g.x += held * held * 0.011 * Math.sin(time * 41); g.y += held * held * 0.011 * Math.sin(time * 53);
@@ -882,6 +911,7 @@
       if (bright > 1.2){                                    // the bright ones leave a glow that hangs in the air
         const end = Math.min(m.s, breaks || 0.9); drawMeteor(flown(m, end), m.from, { size: m.size * 0.8 }, 0.55 * smooth(m.s, 0.1, 0.5) * (1 - smooth(m.s, 0.9, 1 + 1.5 / m.life)), 0.9, 0, 0);
       }
+      if (breaks && m.s > breaks - 0.1 && m.s < breaks + 0.5) drawMeteor(flown(m, breaks), m.from, { size: 0.17 }, 0.3 * smooth(m.s, breaks - 0.1, breaks) * (1 - smooth(m.s, breaks, breaks + 0.5)), 1, 0, 1);      // and lights the sky round it
       if (breaks && m.s > breaks && !m.broken){             // a fireball comes apart
         m.broken = true;
         for (let i = 0; i < 6; i++){
@@ -946,6 +976,76 @@
     setAt(use(LIGHTS, signStars, 4), at, { size, age: sign, time, grain: Math.max(1.6, across * 0.012) * dpr, alpha: alpha * (1.15 + 1.2 * pulse) }); gl.drawArrays(gl.POINTS, 0, signStars.count);
     if (rest) sign += dt;
   }
+
+  /* ---------- the shower breaks the name ----------
+     It is painted once, cut into triangles, and every triangle is told beforehand when it is hit and when it is home
+     again, so the name always ends whole. The real letters stay in the page, unseen until then. */
+  const title = document.getElementById('name');
+  function shatter(from){
+    const box = title.getBoundingClientRect(), em = parseFloat(getComputedStyle(title).fontSize), k = 2 / H, unit = em * k;
+    const area = { left: box.left - em * 0.1, top: box.top - em * 0.1, width: box.width + em * 0.2, height: box.height + em * 0.35 };
+    const painted = window.paintName(); window.space.sheet(2, painted);
+    /* where there is ink to hit */
+    const cols = Math.round(area.width / em * 8), rows = Math.round(area.height / em * 8), scale = painted.width / W, small = document.createElement('canvas').getContext('2d');
+    small.canvas.width = cols; small.canvas.height = rows; small.drawImage(painted, area.left * scale, area.top * scale, area.width * scale, area.height * scale, 0, 0, cols, rows);
+    const ink = small.getImageData(0, 0, cols, rows).data, spots = [];
+    for (let i = 0; i < cols * rows; i++) if (ink[i * 4 + 3] > 150) spots.push([(i % cols + 0.5) / cols, (Math.floor(i / cols) + 0.5) / rows]);
+    const place = ([x, y]) => [((area.left + x * area.width) / W * 2 - 1) * aspect, 1 - (area.top + y * area.height) * k];
+    const nearest = (x, y) => spots.reduce((a, b) => Math.hypot(b[0] - x, (b[1] - y) * 0.5) < Math.hypot(a[0] - x, (a[1] - y) * 0.5) ? b : a);
+    /* small ones chip at it, quicker and quicker, all over; then the great one */
+    const hits = (wide ? [1.5, 2.3, 2.95, 3.4, 3.8, 4.15, 4.45, 4.7] : [1.6, 2.6, 3.3, 3.9, 4.4]).map((when, i) => {
+      const x = ((i * 0.382 + 0.86) % 1) * 0.94 + 0.03, low = x > 0.7 || i % 2;                        // the first line is shorter
+      return { when, life: 0.5, long: 1.6, size: 0.015, wide: unit * some(0.18, 0.27), at: place(nearest(x, low ? some(0.6, 0.85) : some(0.1, 0.35))) };
+    });
+    hits.push({ when: SMASH, life: 0.95, long: 2.6, size: wide ? 0.04 : 0.028, wide: unit * 1.12, at: place(nearest(0.46, 0.45)), great: true });
+    for (const h of hits){ const d = h.at.map((v, i) => v - from[i]), far = Math.hypot(...d); h.dir = d.map(v => v / far); }
+    /* the triangles: a crooked net over the name */
+    const cell = em * 0.12, nx = Math.ceil(area.width / cell), ny = Math.ceil(area.height / cell), last = hits[hits.length - 1], data = [];
+    const knots = Array.from({ length: (nx + 1) * (ny + 1) }, (_, i) => { const x = i % (nx + 1), y = Math.floor(i / (nx + 1)); return place([(x + (x % nx ? some(-0.36, 0.36) : 0)) / nx, (y + (y % ny ? some(-0.36, 0.36) : 0)) / ny]); });
+    for (let i = 0; i < nx * ny; i++){
+      const o = i + Math.floor(i / nx), q = [knots[o], knots[o + 1], knots[o + nx + 1], knots[o + nx + 2]];
+      for (const three of Math.random() < 0.5 ? [[0, 1, 2], [1, 3, 2]] : [[0, 1, 3], [0, 3, 2]]){
+        const corners = three.map(n => q[n]), mid = [0, 1].map(n => (corners[0][n] + corners[1][n] + corners[2][n]) / 3), chance = Math.random();
+        const far = h => Math.hypot(mid[0] - h.at[0], mid[1] - h.at[1]) / h.wide, hit = hits.find(h => far(h) < 0.7 + 0.55 * chance);
+        let when = 99, home = 99, fly = [0, 0];
+        if (hit){
+          const push = hit.great ? unit * some(0.7, 2.3) : unit * some(0.35, 0.95), out = mid.map((v, n) => (v - hit.at[n]) / hit.wide);
+          when = hit.when + (hit.great ? 0.09 * far(hit) : 0); home = mix(WHOLE, WHOLE - 0.95, clamp(far(last) / 2.4)) - 0.25 * Math.random();
+          fly = out.map((v, n) => (v * 0.75 + hit.dir[n] * 0.45 + some(-0.35, 0.35)) * push);
+        }
+        const near = hits.reduce((a, b) => far(b) < far(a) ? b : a), cracked = Math.exp(-Math.max(0, far(near) - 1) * (near.great ? 2.4 : 1.6)) * (chance > 0.25 ? 1 : 0.2);
+        if (!hit) home = WHOLE;
+        corners.forEach((c, n) => data.push(...c, ...mid, when, home, ...fly, chance, n, cracked, near.when));
+      }
+    }
+    wreck = { hits, mesh: upload(data, 12), box, W, H };
+    title.style.webkitTextFillColor = 'transparent';
+  }
+  function mend(){
+    if (!wreck) return;
+    gl.deleteBuffer(wreck.mesh.buffer); wreck = null; title.style.webkitTextFillColor = '';
+  }
+  function drawWreck(){
+    const { hits, mesh, box } = wreck, { age } = storm, now = title.getBoundingClientRect();
+    if (age > WHOLE || W !== wreck.W || H !== wreck.H || now.width !== box.width) return mend();      // it no longer fits
+    const x = (now.left - box.left) * 2 / H, y = (box.top - now.top) * 2 / H, u = use(RUBBLE, mesh, 4, 4, 4);      // a page that scrolls takes it along
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, sheets[2]); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(u.page, 1);
+    gl.uniform2f(u.area, x / 2 / aspect, -y / 2); setAt(u, { x, y }, { age }); gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+    for (const { when, life, long, size, wide, at, dir, great } of hits){
+      const s = (age - when) / life + 1, past = age - when, on = v => [at[0] + x + dir[0] * long * (v - 1), at[1] + y + dir[1] * long * (v - 1)];
+      if (s <= 0) continue;
+      const end = great ? 1.75 : 1, head = on(Math.min(s, end)), start = on(0);
+      if (s < end) drawMeteor(head, on(Math.max(0, s - 0.55)), { size }, (great ? 2 : 1.25) * smooth(s, 0, 0.3) * (great ? 1 - smooth(s, 1.1, end) : 1), great ? 0.75 : 0.5, great ? 0.9 : 0.2);
+      const hang = great ? 2.4 : 0.9, left = smooth(s, 0.3, 1) * (1 - smooth(past, 0, hang));      // the trail it leaves, fading where it hangs
+      if (left > 0) drawMeteor(head, start, { size: size * 0.7 }, (great ? 0.6 : 0.3) * left, 0.95, 0, 0);
+      if (past < 0 || past > 1.1) continue;
+      const spot = [at[0] + x, at[1] + y], flash = Math.exp(-past * (great ? 4 : 9));
+      const glare = great ? 0.13 : wide * 0.45; drawMeteor(spot, on(1 - 8 * glare / long), { size: glare }, (great ? 1.9 : 1.3) * flash, 0.8, great ? 1.4 : 0.8);
+      setAt(use(SPARKS, dust, 4), { x: spot[0], y: spot[1] }, { age: past / 1.1, reach: great ? 1.1 : wide * 3.2, grain: (great ? 4.5 : 2.6) * dpr }); gl.drawArrays(gl.POINTS, 0, dust.count);
+      if (great) drawStreaks({ x: spot[0], y: spot[1] }, past, false, 0.9 * smooth(past, 0, 0.06) * (1 - smooth(past, 0.25, 1)), 0.9);
+    }
+  }
+  function told(){ if (storm && !storm.told){ storm.told = true; dispatchEvent(new Event('showered')); } }
 
   function drawBlast(g, dt){
     const reach = reachOf(g), { out, back } = blast, set = (u, all) => setAt(u, g, all);
@@ -1039,6 +1139,12 @@
       if (q < 0.64) drawSheet(sheets[0], g, q / 0.64, 1);
     }
     if (blast) drawBlast(g, dt);
+    if (storm && !dive){
+      if (old !== document.getElementById('top') || view.moving) mend();
+      if ((storm.age += dt) > WHOLE + 0.1) told();
+      if (wreck) drawWreck();
+      if (storm.age > WHOLE + 1) storm = null;
+    } else mend();
     if (!calm) drawFlying(g, dt);
   }
 
@@ -1046,7 +1152,7 @@
     draw,
     /* for secrets.js */
     hold(on){ pressed = on; },
-    explode(){ blast = { out: 0, back: null }; star = null; meteors = []; ball = clovers = null; pressed = false; },
+    explode(){ told(); mend(); storm = null; blast = { out: 0, back: null }; star = null; meteors = []; ball = clovers = null; pressed = false; },
     remake(){ blast.back = 0; },
     whole(){ blast = birth = null; },
     birth(){ birth = 0; return COLLAPSE + 0.5; },          // how long until a page can come out of it
@@ -1054,17 +1160,21 @@
     sign(lit){ sign = lit || calm ? 99 : 0; },              // lit: it was found on an earlier visit
     ball(){ ball = { age: 0 }; },
     shower(){                                               // every meteor runs away from one point in the sky; the nearer it passes, the longer, faster and brighter
-      const from = [aspect * 0.12, 1.3], long = wide ? 1 : 0.75;
+      if (storm) return;                                    // one at a time
+      const from = [aspect * 0.42, 1.35], long = wide ? 1 : 0.75;
       const one = (when, near, more) => {
-        const a = -Math.PI * some(0.06, 0.94), off = some(0.12, 0.5) + near * 0.35, way = [Math.cos(a), Math.sin(a)], far = (0.35 + off) * mix(0.7, 1.8, near) * long;
-        const life = some(0.55, 0.85) * mix(1.25, 0.9, near);
-        return { s: -when / life, life, drag: 1.3, tail: mix(0.45, 0.7, near), size: mix(0.005, 0.0125, near), bright: mix(0.5, 1.19, near), green: Math.random() < 0.4 ? 0.9 : 0.25, from: way.map((v, k) => from[k] + v * off), path: way.map(v => v * far), ...more };
+        const a = -Math.PI * some(0.04, 0.98), off = some(0.12, 0.5) + near * 0.35, way = [Math.cos(a), Math.sin(a)], far = (0.35 + off) * mix(0.7, 2.6, near) * long;
+        const life = some(0.5, 0.8) * mix(1.3, 0.85, near);
+        return { s: -when / life, life, drag: 1.3, tail: mix(0.45, 0.75, near), size: mix(0.0045, 0.0135, near), bright: mix(0.45, 1.19, near), green: Math.random() < 0.4 ? 0.9 : 0.25, from: way.map((v, k) => from[k] + v * off), path: way.map(v => v * far), ...more };
       };
-      meteors = Array.from({ length: wide ? 150 : 90 }, () => one(4 * (Math.random() + Math.random()) - 0.4, Math.random() ** 1.3));      // few, then many, then few
-      [0.7, 2.4, 3.6, 4.6, 6].forEach((when, i) => {             // and five fireballs, left and right by turns
-        const a = -Math.PI * (i % 2 ? some(0.24, 0.36) : some(0.62, 0.76)), way = [Math.cos(a), Math.sin(a)];
-        meteors.push(one(when, 1, { life: 1.15, size: 0.021, bright: 1.7, green: 0.8, tail: 0.5, breaks: 0.68, from: way.map((v, k) => from[k] + v * 0.35), path: way.map(v => v * 1.75 * long) }));
+      /* wave after wave: when each comes, and how many. A breath before the great one, then the last few */
+      meteors = [[0.2, 6], [1.1, 14], [1.9, 28], [2.7, 46], [3.4, 68], [4, 92], [4.5, 110], [4.95, 66], [5.6, 12], [6.5, 36], [7.3, 36], [8.2, 18], [9.2, 7]].flatMap(([t, n]) =>
+        Array.from({ length: Math.round(n * (wide ? 1 : 0.5)) }, () => one(t + some(-0.4, 0.4) * (0.6 + t / 9), Math.random() ** mix(2.4, 1.1, smooth(t, 0, 4)))));
+      (wide ? [1.2, 2.5, 3.2, 3.8, 4.2, 4.6, 5, 7.4] : [1.4, 3, 4.1, 4.8, 7.4]).forEach((when, i) => {             // and fireballs, left and right by turns, that come apart
+        const a = -Math.PI * (i % 2 ? some(0.3, 0.46) : some(0.62, 0.86)), way = [Math.cos(a), Math.sin(a)];
+        meteors.push(one(when, 1, { life: some(0.95, 1.2), size: some(0.018, 0.025), bright: 1.7, green: 0.8, tail: 0.5, breaks: some(0.58, 0.72), from: way.map((v, k) => from[k] + v * 0.3), path: way.map(v => v * some(1.6, 2.2) * long) }));
       });
+      storm = { age: 0, told: false }; shatter(from);
     },
     catchStar(x, y){                                        // is the shooting star at this spot on the screen? its last instant counts too, hands are slower than light
       const at = [(x / W * 2 - 1) * aspect, 1 - y / H * 2], reach = 2 * (wide ? 46 : 62) / H;
