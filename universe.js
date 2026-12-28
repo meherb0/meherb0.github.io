@@ -312,13 +312,12 @@
     void main(){
       float r = length(q), angle = atan(q.y, q.x) / 6.28318, disc = smoothstep(1.0 + texel, 1.0 - 2.0 * texel, r), z = sqrt(max(0.0, 1.0 - min(1.0, r * r)));
       vec2 face = q / (1.0 + z) + vec2(time * 0.012, -time * 0.004);      /* wrapped round a ball, slowly turning */
-      vec2 warp = texture2D(noise, face * 0.8 + time * 0.012).rg - 0.5, seethe = texture2D(noise, face * 2.3 - time * 0.02).rg - 0.5;
-      float broad = texture2D(noise, face * 0.9 + warp * 0.35).r, cells = texture2D(noise, face * 2.6 + warp * 0.6 + seethe * 0.2 + time * 0.02).g, fine = texture2D(noise, face * 6.5 + seethe * 0.7 - time * 0.03).r;
-      float veins = pow(1.0 - abs(2.0 * cells - 1.0), 4.0), threads = pow(1.0 - abs(2.0 * fine - 1.0), 4.0), fire = 0.5 * broad + 0.35 * cells + 0.2 * fine;
-      vec3 c = mix(vec3(0.02, 0.3, 0.15), vec3(0.14, 0.92, 0.5), smoothstep(0.3, 0.72, fire)) * (0.55 + 0.6 * fine) + vec3(0.3, 0.95, 0.62) * veins * (0.25 + 0.9 * broad) + vec3(0.4, 0.7, 0.55) * threads * smoothstep(0.42, 0.75, broad) * 0.8;
-      c += vec3(0.75, 1.0, 0.86) * pow(smoothstep(0.5, 0.92, broad * 0.75 + cells * 0.4), 2.0) * 0.9;
-      c *= 0.55 + 0.75 * z; c += vec3(0.14, 0.85, 0.48) * (pow(1.0 - z, 3.0) * 0.9 + 0.12);      /* its thin air glows at the rim */
-      c = mix(c, vec3(2.6, 2.7, 2.65), heat) * disc;
+      vec2 warp = texture2D(noise, face * 1.3 + time * 0.012).rg - 0.5, seethe = texture2D(noise, face * 3.7 - time * 0.02).rg - 0.5;
+      float broad = texture2D(noise, face * 1.9 + warp * 0.3).r, cells = texture2D(noise, face * 2.7 + warp * 0.7 + seethe * 0.22 + time * 0.02).g, fine = texture2D(noise, face * 5.0 + warp * 1.0 + seethe * 0.5 - time * 0.03).r;
+      float veins = 1.0 - abs(2.0 * cells - 1.0), threads = 1.0 - abs(2.0 * fine - 1.0), fire = smoothstep(0.3, 0.75, 0.6 * broad + 0.45 * cells);      /* a net of bright gas over the dark green deep */
+      vec3 c = mix(vec3(0.0, 0.16, 0.08), vec3(0.02, 0.62, 0.32), fire) + vec3(0.1, 0.8, 0.44) * pow(veins, 3.0) * (0.35 + 0.8 * broad) + vec3(0.7, 1.1, 0.88) * pow(veins, 12.0) * (0.3 + broad) + vec3(0.12, 0.6, 0.35) * pow(threads, 5.0) * (0.4 + fire) + vec3(0.6, 0.8, 0.7) * pow(threads, 14.0) * fire;
+      c *= 0.6 + 0.75 * z; c += vec3(0.12, 0.85, 0.47) * (pow(1.0 - z, 2.5) * 1.1 + 0.08);      /* its thin air glows at the rim */
+      c = (c + vec3(2.6, 2.7, 2.65) * heat) * disc;
 
       vec3 glow = vec3(0.0); float past = max(0.0, r - 1.0);
       float streams = 0.6 * texture2D(noise, vec2(angle + 0.2, r * 0.16 - time * 0.05)).r + 0.4 * texture2D(noise, vec2(angle * 5.0, r * 0.3 - time * 0.09)).g;
