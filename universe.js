@@ -69,13 +69,10 @@
 
   const STARS = build(`
     attribute vec4 p; attribute vec2 a;
-    uniform vec2 drift, hole, mouse; uniform float aspect, time, bend, touch, grain, lit, gather;
+    uniform vec2 drift, hole, mouse; uniform float aspect, time, bend, touch, grain, lit;
     varying vec3 tint; varying float alpha; ${LENS}
     void main(){
       vec2 at = (fract(p.xy + drift * p.z) * 2.2 - 1.1) * vec2(aspect, 1.0);
-      vec2 d = at - hole;                                   /* at the birth they all fall into one point, the near ones first */
-      float in_ = pow(clamp(gather * 1.45 - 0.16 * length(d), 0.0, 1.0), 3.0), turn = 1.9 * in_;
-      at = hole + (1.0 - in_) * vec2(d.x * cos(turn) - d.y * sin(turn), d.x * sin(turn) + d.y * cos(turn));
       at = lens(lens(at, hole, bend), mouse, touch);
       tint = mix(vec3(0.62, 0.9, 0.74), vec3(1.0), smoothstep(0.0, 0.35, a.y));
       alpha = (0.72 + 0.28 * sin(time * (0.6 + p.w * 1.7) + p.w * 40.0)) * mix(0.45, 1.0, p.z) * lit;
@@ -288,7 +285,7 @@
 
   /* the explosion: light that fills the sky once, a shock front, torn gas behind it */
   const BLAST = build(SCREEN, `
-    varying vec2 at; uniform vec2 centre; uniform float age, reach; uniform sampler2D noise; ${DITHER}
+    varying vec2 at; uniform vec2 centre; uniform float age, reach, wash; uniform sampler2D noise; ${DITHER}
     void main(){
       vec2 d = at - centre; float far = length(d), angle = atan(d.y, d.x) / 6.28318, front = reach * 1.35 * (1.0 - exp(-1.9 * age)) + 0.01, r = far / front;
       float lit = smoothstep(0.0, 0.34, age) * exp(-max(0.0, age - 0.34) * 3.6);
@@ -298,12 +295,41 @@
       float wisp = 1.0 - abs(2.0 * texture2D(noise, cloud + 0.37).g - 1.0), thread = 1.0 - abs(2.0 * texture2D(noise, cloud * 2.6 + 0.71).r - 1.0), puff = texture2D(noise, cloud * 0.8 + 0.2).r;
       float gas = (pow(wisp, 4.0) * puff + 0.7 * pow(thread, 5.0) * puff + 0.35 * puff * puff) * 1.3 * smoothstep(1.0, 0.5, r + 0.3 * (torn - 0.5)) * smoothstep(0.15, 0.6, age) * (1.0 - smoothstep(0.7, 2.6, age));
       float beams = pow(texture2D(noise, vec2(angle * 2.0 + 0.2, 0.13)).g * (0.5 + texture2D(noise, vec2(angle * 9.0, 0.61)).r), 3.0) * exp(-r * 1.4) * lit;
-      vec3 c = vec3(1.0) * lit * (2.8 * exp(-far * far / (0.03 + front * front * 0.22)) + 0.3) + vec3(0.8, 1.0, 0.9) * (shell * 1.7 + beams * 1.6);
+      vec3 c = vec3(1.0) * lit * (2.8 * exp(-far * far / (0.03 + front * front * 0.22)) + wash) + vec3(0.8, 1.0, 0.9) * (shell * 1.7 + beams * 1.6);
       c += mix(vec3(0.03, 0.62, 0.3), vec3(0.8, 1.0, 0.9), pow(wisp, 9.0) * smoothstep(0.9, 0.2, r)) * gas * 0.95;
       c = 1.0 - exp(-c * 1.3); float a = max(c.r, max(c.g, c.b));
       gl_FragColor = vec4(c + dither() * step(0.004, a), a);
     }`, ['p']);
 
+  /* how a black hole is made: first a giant star, its face boiling, hotter and whiter as it goes */
+  const GIANT = build(`
+    attribute vec2 p; uniform vec2 centre; uniform float aspect, radius; varying vec2 q;
+    void main(){ q = p * 3.2; gl_Position = vec4((centre + q * radius) / vec2(aspect, 1.0), 0.0, 1.0); }`, `
+    varying vec2 q; uniform float time, heat, alpha, texel; uniform sampler2D noise; ${DITHER}
+    void main(){
+      float r = length(q), angle = atan(q.y, q.x) / 6.28318, disc = smoothstep(1.015 + texel, 0.975 - texel, r);
+      vec2 face = q / (1.0 + sqrt(max(0.0, 1.0 - min(1.0, r * r)))) * 0.8;      /* wrapped round a ball */
+      face += (texture2D(noise, face * 0.7 + time * 0.02).rg - 0.5) * 0.12;
+      float cells = texture2D(noise, face + vec2(time * 0.03, 0.1)).r * 0.6 + texture2D(noise, face * 3.4 - time * 0.05).g * 0.55;
+      float rim = sqrt(max(0.0, 1.0 - min(1.0, r * r)));
+      vec3 c = mix(vec3(0.05, 0.42, 0.23), vec3(0.36, 0.95, 0.62), smoothstep(0.2, 0.85, cells)) + vec3(0.62) * smoothstep(0.62, 1.05, cells);
+      c = mix(c * (0.72 + 0.4 * rim) + vec3(0.1, 0.55, 0.3) * pow(1.0 - rim, 2.0), vec3(0.95, 1.0, 0.97), heat) * disc;
+      float flames = 0.55 * texture2D(noise, vec2(angle + 0.2, r * 0.3 - time * 0.12)).r + 0.45 * texture2D(noise, vec2(angle * 4.0, r * 0.45 - time * 0.16)).g;
+      c += mix(vec3(0.12, 0.8, 0.42), vec3(0.8, 1.0, 0.9), heat) * exp(-max(0.0, r - 1.0) * (5.2 - 3.4 * flames - 1.2 * heat)) * (1.0 - disc) * smoothstep(3.2, 1.8, r);
+      float a = max(max(c.r, c.g), max(c.b, disc));
+      gl_FragColor = vec4(c + dither() * step(0.004, a), min(a, 1.0)) * alpha;
+    }`, ['p']);
+  /* then what the explosion leaves: a neutron star, tiny and bright, sweeping two beams round as it spins */
+  const PULSAR = build(SCREEN, `
+    varying vec2 at; uniform vec2 centre, beam; uniform float radius, alpha;
+    void main(){
+      vec2 d = at - centre; float far = length(d), reach = length(beam);
+      float along = abs(dot(d, beam)) / reach, across = abs(d.x * beam.y - d.y * beam.x) / reach, wide = radius * 0.5 + along * 0.1;
+      float ray = exp(-across * across / (wide * wide)) * exp(-along * 1.9 / reach) * smoothstep(0.0, radius * 2.0, along) * (0.4 + 0.6 * reach);
+      float ball = smoothstep(radius * 1.08, radius * 0.92, far), glow = 0.9 * exp(-max(0.0, far - radius) / radius * 0.8) + 0.22 * exp(-far * 5.0);
+      vec3 c = vec3(1.0) * ball + mix(vec3(0.25, 0.95, 0.58), vec3(0.95, 1.0, 0.97), glow) * glow + mix(vec3(0.2, 0.9, 0.52), vec3(0.9, 1.0, 0.95), ray) * ray * 0.85;
+      c = (1.0 - exp(-c * 1.5)) * alpha; gl_FragColor = vec4(c, max(c.r, max(c.g, c.b)));
+    }`, ['p']);
   /* sparks drawn out into lines, thrown from a point or falling back to it */
   const STREAKS = build(`
     attribute vec4 p; uniform vec2 centre; uniform float aspect, age, reach, stretch, swirl, light; varying vec3 tint; varying float alpha;
@@ -585,6 +611,7 @@
   const chase = { box: null, x: 0, y: 0, near: 0, tilt: 0, roll: 0 };             // how the hole follows the mouse: its box on the page, how far it has come, how it leans
   let star = null, nextStar = 14, meteors = [], ball = null, clovers = null, sparks = null, pressed = false, held = 0;     // held: 0 to 1 while someone holds the hole down
   let birth = null, sign = null;                            // the birth of the hole, and the constellation: seconds since each began
+  const NOVA = 1.35, COLLAPSE = 3.6;                        // the birth: when the giant star explodes, and when the neutron star it leaves gives way
   let blast = null;                                         // the explosion: seconds since it went off, and since it was asked back (null until then)
 
   function resize(){                                       // checked every frame
@@ -643,12 +670,12 @@
       Object.assign(g, { fling: 7 * (1 - smooth(t, 0, 1.9)) ** 2, disk: smooth(t, 1, 1.9), swarm: smooth(t, 0, 0.7), empty: 1 - smooth(t, 0.3, 2.1) });
       g.hole *= mix(0.05, 1, smooth(t, 1.1, 2)); g.flare += 3 * smooth(t, 1.2, 1.9) * (1 - smooth(t, 1.9, 3));
     }
-    /* the birth: everything falls into one point, the point flares, and the galaxy winds open out of it */
+    /* the birth: what the supernova threw out falls back into one point, the point gives way, and the galaxy winds open out of it */
     if (birth !== null){
-      const t = birth;
-      g.zoom = t < 1.45 ? mix(1, 0.03, smooth(t, 0.5, 1.4)) : mix(0.03, 1, 1 - (1 - clamp((t - 1.45) / 1.5)) ** 3);
-      Object.assign(g, { size: g.size * g.zoom, white: smooth(t, 1.1, 1.45) * (1 - smooth(t, 1.5, 2.3)), fling: 5 * (1 - smooth(t, 0.2, 1.4)), disk: smooth(t, 1.1, 1.35), swarm: smooth(t, 0.1, 0.6) });
-      g.flare += 2.5 * smooth(t, 1.45, 1.8) * (1 - smooth(t, 2, 3.2));
+      const out = Math.max(0, birth - NOVA), t = birth - COLLAPSE;
+      g.zoom = t < 0 ? mix(0.03, 1, (1 - Math.exp(-4 * out)) * (1 - smooth(t, -0.95, -0.05))) : mix(0.03, 1, 1 - (1 - clamp(t / 1.5)) ** 3);
+      Object.assign(g, { size: g.size * g.zoom, white: smooth(t, -0.1, 0) * (1 - smooth(t, 0.05, 0.85)), fling: 5 * (1 - Math.exp(-2.2 * out)) * (1 - smooth(t, -1.1, -0.05)), disk: smooth(t, -0.1, 0), swarm: smooth(out, 0.05, 0.5) });
+      g.flare += 2.5 * smooth(t, 0, 0.35) * (1 - smooth(t, 0.55, 1.75));
     }
     return g;
   }
@@ -801,15 +828,33 @@
 
   const setAt = (u, g, all) => { gl.uniform2f(u.centre, g.x, g.y); for (const [k, v] of Object.entries({ aspect, ...all })) gl.uniform1f(u[k], v); };
   const reachOf = g => Math.hypot(Math.abs(g.x) + aspect, Math.abs(g.y) + 1);      // from the hole to the farthest corner
-  function drawStreaks(g, age, falling, light){
-    setAt(use(STREAKS, splinters, 4), g, { age, reach: reachOf(g), stretch: falling ? -0.09 : 0.1, swirl: falling ? 0.75 : 0, light });
+  function drawStreaks(g, age, falling, light, reach = reachOf(g)){
+    setAt(use(STREAKS, splinters, 4), g, { age, reach, stretch: falling ? -0.09 : 0.1, swirl: falling ? 0.75 : 0, light });
     gl.drawArrays(gl.LINES, 0, splinters.count);
   }
   function drawBirth(g, dt){
-    const t = birth, light = smooth(t, 0.2, 0.7) * (1 - smooth(t, 1.25, 1.45)) * 0.9;
-    if (light) drawStreaks(g, 1.9 * (1 - smooth(t, 0.3, 1.4)) + 0.01, true, light);
-    if (t < 1.45 && t + dt >= 1.45) sparks = { age: 0, at: [g.x, g.y], reach: 1.1 };
-    if ((birth += dt) > 3.4) birth = null;
+    const out = birth - NOVA, t = birth - COLLAPSE, near = wide ? 1 : 0.72;      // smaller on a phone
+    if (out < 0.12){                                        // the giant swells and shivers, then its core gives way
+      const heat = smooth(out, -0.45, -0.02), radius = near * (mix(0.2, 0.36, smooth(birth, 0, NOVA - 0.2)) + 0.006 * Math.sin(birth * 23) * smooth(birth, 0.4, 1)) * (1 - 0.86 * smooth(out, -0.22, 0));
+      setAt(use(GIANT, quad, 2), g, { radius, time: birth * 3, heat, alpha: smooth(birth, 0, 0.35) * (1 - smooth(out, 0, 0.12)), texel: 2 / (radius * H * dpr) });
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+    if (out > 0 && out < 2.6){                              // the supernova: smaller than the explosion that is one of the secrets, so it gives nothing away
+      setAt(use(BLAST, screenMesh, 2), g, { age: out, reach: 0.85 * near, wash: 0.05 }); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const light = smooth(out, 0.02, 0.15) * (1 - smooth(out, 0.4, 1.2));
+      if (light) drawStreaks(g, out, false, light, 1.1 * near);
+    }
+    if (out > 0.2 && t < 0){                                // the neutron star, spinning on the axis the galaxy will have
+      const spun = birth * 7 + 3 * smooth(t, -0.9, 0) ** 2, ct = Math.cos(g.tilt), st = Math.sin(g.tilt), a = 1.05;
+      const x = Math.cos(spun) * Math.sin(a), y = Math.sin(spun) * Math.sin(a) * ct + Math.cos(a) * st, u = use(PULSAR, screenMesh, 2);
+      gl.uniform2f(u.beam, x * Math.cos(g.roll) - y * Math.sin(g.roll), x * Math.sin(g.roll) + y * Math.cos(g.roll));
+      setAt(u, g, { radius: 0.026 * near * (1 - 0.6 * smooth(t, -0.3, 0)), alpha: smooth(out, 0.2, 0.7) * (1 - smooth(t, -0.12, 0)) });
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    const falling = smooth(t, -1.05, -0.7) * (1 - smooth(t, -0.18, 0)) * 0.7;
+    if (falling) drawStreaks(g, 1.9 * (1 - smooth(t, -1.05, -0.05)) + 0.01, true, falling);
+    if (t < 0 && t + dt >= 0) sparks = { age: 0, at: [g.x, g.y], reach: 1.1 };
+    if ((birth += dt) > COLLAPSE + 2) birth = null;
   }
   /* four lights leave the hole, one for each secret; the lines join them */
   function drawSign(g, dt, seen, rest){
@@ -830,7 +875,7 @@
   function drawBlast(g, dt){
     const reach = reachOf(g), { out, back } = blast, set = (u, all) => setAt(u, g, all);
     if (back === null && out < 5){
-      set(use(BLAST, screenMesh, 2), { age: out, reach }); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      set(use(BLAST, screenMesh, 2), { age: out, reach, wash: 0.3 }); gl.drawArrays(gl.TRIANGLES, 0, 3);
       const u = use(SHARDS, pieces, 2, 2); set(u, { age: out });
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, sheets[0]); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(u.page, 1);
       gl.drawArrays(gl.TRIANGLES, 0, pieces.count);
@@ -889,13 +934,11 @@
     const dx = cam.yaw * 0.3 * system + lean.x * 0.012, dy = view.depth * 0.13 - lean.y * 0.012;
 
     let u = use(SKY, screenMesh, 2);
-    gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.lit, (1 - 0.75 * g.empty) * (birth === null ? 1 : smooth(birth, 1.5, 2.9))); gl.uniform2f(u.drift, dx * 0.35 + time * 0.0008, -dy * 0.45);
+    gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.lit, (1 - 0.75 * g.empty) * (birth === null ? 1 : smooth(birth, COLLAPSE, COLLAPSE + 1.4))); gl.uniform2f(u.drift, dx * 0.35 + time * 0.0008, -dy * 0.45);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     u = use(STARS, starMesh, 4, 2);
     gl.uniform2f(u.drift, -dx, dy); gl.uniform2f(u.hole, g.x, g.y); gl.uniform2f(u.mouse, mouse.x, mouse.y); gl.uniform1f(u.touch, mouse.touch);
-    gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.time, time); gl.uniform1f(u.bend, g.size * g.hole * 2.1 + 3 * g.empty);
-    const falling = birth !== null && birth < 1.45;
-    gl.uniform1f(u.gather, falling ? smooth(birth, 0.45, 1.4) : 0); gl.uniform1f(u.lit, birth === null ? 1 : falling ? smooth(birth, 0, 0.45) : smooth(birth, 1.7, 3)); gl.uniform1f(u.grain, 1.3 * dpr);
+    gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.time, time); gl.uniform1f(u.bend, birth < COLLAPSE && birth !== null ? 0 : g.size * g.hole * 2.1 + 3 * g.empty); gl.uniform1f(u.lit, birth === null ? 1 : smooth(birth, 0, 0.6)); gl.uniform1f(u.grain, 1.3 * dpr);
     gl.drawArrays(gl.POINTS, 0, starMesh.count);
     if (g.empty){                                           // a few faint ones stay, very far away
       gl.uniform1f(u.bend, 0); gl.uniform1f(u.lit, 0.5 * smooth(g.empty, 0.8, 1) * smooth(blast.out, 1.2, 3));
@@ -929,7 +972,7 @@
     explode(){ blast = { out: 0, back: null }; star = null; meteors = []; ball = clovers = null; pressed = false; },
     remake(){ blast.back = 0; },
     whole(){ blast = birth = null; },
-    birth(){ birth = 0; },
+    birth(){ birth = 0; return COLLAPSE + 0.5; },          // how long until a page can come out of it
     newborn: () => birth !== null,
     sign(lit){ sign = lit || calm ? 99 : 0; },              // lit: it was found on an earlier visit
     ball(){ ball = { age: 0 }; },

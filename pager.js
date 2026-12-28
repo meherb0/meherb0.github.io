@@ -146,7 +146,7 @@
   function restore(){ gone = main.inert = false; wait = 0; root.classList.remove('gone'); calm ? rest(old) : unwind(); }
   function unwind(){                                        // the page comes out of the black hole
     space.sheet(0, paint(pages[old], paper[0]));
-    q = 0.64; way = -1; haste = space.newborn() ? 0.5 : 0.75; mark();
+    q = 0.64; way = -1; haste = space.newborn() ? 0.6 : 0.75; mark();
   }
   window.explosion = { explode, remake };                   // for secrets.js
 
@@ -280,7 +280,7 @@
 
   /* ---------- opening ----------
      Once the font is here, the page unwinds out of the black hole. The first time in a visit, the name
-     page shows that hole being born first; any click, key or scroll hurries it along. */
+     page shows that hole being made first, the way real ones are; any click, key or scroll hurries it along. */
   function visited(){                                       // private windows may refuse to remember
     try { const been = sessionStorage.getItem('visited'); sessionStorage.setItem('visited', 1); return been; } catch {}
   }
@@ -289,7 +289,7 @@
   document.fonts.load('700 16px Archivo').finally(() => {
     if (space) requestAnimationFrame(frame);
     if (!birth) return restore();
-    gone = main.inert = true; wait = 2; space.birth();
+    gone = main.inert = true; wait = space.birth();
     ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(n => addEventListener(n, () => { if (wait || way) hurry = 5; }, { once: true, passive: true }));
   });
 })();
