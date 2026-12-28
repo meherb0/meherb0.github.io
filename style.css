@@ -215,6 +215,8 @@ footer{
   font-size:.9375rem;font-weight:550;line-height:1.75;
 }
 footer a:hover,footer button:hover{text-decoration:underline;text-underline-offset:4px}
+footer #snap{margin:-.7rem 0 -.7rem -1rem;padding:.7rem 2.4rem .7rem 1rem;color:rgba(255,255,255,.34);transition:color .4s,text-shadow .4s}      /* small to look at, big enough for a finger */
+footer #snap:hover,footer #snap:focus-visible{color:var(--green);text-shadow:0 0 14px var(--green);text-decoration:none}
 
 /* ============ inside the black hole ============ */
 .inside{padding:clamp(24px,4svh,56px) var(--pad);display:flex;flex-direction:column}
@@ -224,6 +226,10 @@ footer a:hover,footer button:hover{text-decoration:underline;text-underline-offs
 .diving nav,.diving .rail,.gone nav,.gone .rail{opacity:0;visibility:hidden}
 main,#universe{transition:opacity .5s}
 .gone main{opacity:0}
+.dust nav,.dust .rail{opacity:.25}
+.dust .page.on{opacity:0;pointer-events:none}      /* the page is drawn as dust, then shows again in the same place */
+#top>:not(h1){transition:opacity 1.6s}
+.storm #top>:not(h1){opacity:.22}                         /* all eyes on the name */
 .out{position:sticky;top:0;flex:none;display:flex;align-items:center;gap:12px;align-self:flex-end;min-height:44px;font-weight:600}
 .out i{display:grid;place-items:center;width:40px;height:40px;border:1.5px solid var(--line);border-radius:50%;transition:border-color .3s,box-shadow .3s,transform .5s var(--out)}
 .out:hover i{border-color:var(--green);box-shadow:0 0 22px rgba(46,224,127,.45);transform:rotate(90deg)}
@@ -317,6 +323,7 @@ main,#universe{transition:opacity .5s}
   .enter svg{left:auto;right:-32%;top:calc(50% + 72px - 25svh);width:auto;height:calc(25svh - 72px - 22%);transform:scaleY(-1)}
   .hero-foot>p{line-height:1.45}
   .found:not(.after){inset:auto 0 18px;margin:auto}
+  main:has(#contact.on)~.found:not(.after){inset:calc(var(--nav) + 14px) 0 auto}      /* clear of the links down there */
   .inside{padding:12px var(--pad) 28px}
   .inside-main{width:100%;margin:auto 0;grid-template-columns:minmax(0,1fr);gap:36px}
   .inside h2{margin-bottom:.8rem;font-size:1.1rem}

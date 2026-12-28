@@ -1,15 +1,18 @@
-/* ============ four secrets ============
+/* ============ five secrets ============
    The ball: press 0, or tap the MB logo five times. A shooting star: catch one. The meteor shower: click
    the name. The explosion: hold the black hole on the first page for three seconds.
-   All four together light up a constellation on the first page, and it stays.
+   The snap: click the word at the end of the last page, and half the page turns to dust.
+   All five together light up a constellation on the first page, and it stays.
    universe.js draws them; this file listens, counts and says well done. */
 (function(){
   const root = document.documentElement, space = window.space;
-  const still = !space || matchMedia('(prefers-reduced-motion: reduce)').matches, ALL = still ? 3 : 4;      // a still sky has no shooting stars
+  const still = !space || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const ALL = ['ball', 'star', 'shower', 'hole', 'snap'].filter(s => !still || s !== 'star');      // a still sky has no shooting stars
   const box = document.querySelector('.found'), hole = document.querySelector('.enter'), top = document.getElementById('top');
+  const count = () => ALL.filter(s => found.includes(s)).length;
   let found = [], closing, after = false;                   // after: the explosion has left only the message
   try { found = JSON.parse(localStorage.getItem('secrets')) || []; } catch {}      // private windows may refuse to remember
-  if (found.length >= ALL) space?.sign(true);
+  if (count() === ALL.length) space?.sign(true);
 
   function find(secret){
     const isNew = !found.includes(secret);
@@ -17,14 +20,14 @@
       found.push(secret);
       try { localStorage.setItem('secrets', JSON.stringify(found)); } catch {}
     }
-    const all = found.length >= ALL;
+    const all = count() === ALL.length;
     if (isNew && all) space?.sign();
     if (exploding && !after) return;                        // the explosion's own message is on its way
     box.classList.toggle('after', after); box.classList.add('on');
     box.innerHTML = all ? '<b>Congrats, you found all my secrets!</b><span>Good luck on your journey.</span>'
       : `<b>${isNew ? 'Congrats! You unlocked one of my secrets.' : 'You already found this one.'}</b><span>I wonder if there are more secrets...</span>`;
-    if (isNew && all && !top.classList.contains('on') && !after) box.insertAdjacentHTML('beforeend', '<span>Now go home and look up.</span>');
-    box.insertAdjacentHTML('beforeend', `<small>${found.length} of ${ALL}</small>`);
+    if (isNew && all && space && !top.classList.contains('on') && !after) box.insertAdjacentHTML('beforeend', '<span>Now go home and look up.</span>');
+    box.insertAdjacentHTML('beforeend', `<small>${count()} of ${ALL.length}</small>`);
     clearTimeout(closing);
     if (!after){ closing = setTimeout(close, 7000); return; }
     box.insertAdjacentHTML('beforeend', '<button type="button">Remake the black hole</button>');
@@ -58,6 +61,10 @@
   });
 
   addEventListener('showered', () => find('shower'));      // once the name is whole again
+
+  /* ---------- the snap: the word at the end of the last page ---------- */
+  document.getElementById('snap').addEventListener('click', e => still ? find('snap') : window.snap(e.currentTarget));
+  addEventListener('settled', () => find('snap'));
 
   /* ---------- the explosion ---------- */
   let hold = null, since = 0, x = 0, y = 0, exploding = false, calls;

@@ -69,11 +69,11 @@
 
   const STARS = build(`
     attribute vec4 p; attribute vec2 a;
-    uniform vec2 drift, hole, mouse, wave; uniform float aspect, time, bend, touch, grain, lit;
+    uniform vec2 drift, hole, mouse, wave, heart; uniform float aspect, time, bend, touch, grain, lit;
     varying vec3 tint; varying float alpha; ${LENS}
     void main(){
       vec2 at = (fract(p.xy + drift * p.z) * 2.2 - 1.1) * vec2(aspect, 1.0);
-      vec2 d = at - hole; float r = length(d) + 0.001, near = (r - wave.x) * 4.5;      /* a wave running out through space shoves them */
+      vec2 d = at - heart; float r = length(d) + 0.001, near = (r - wave.x) * 4.5;      /* a wave running out through space shoves them */
       at += d / r * wave.y * sin(near * 3.2) * exp(-near * near);
       at = lens(lens(at, hole, bend), mouse, touch);
       tint = mix(vec3(0.62, 0.9, 0.74), vec3(1.0), smoothstep(0.0, 0.35, a.y));
@@ -419,31 +419,113 @@
     varying vec2 uv; varying float alpha, heat; uniform sampler2D page;
     void main(){ vec4 c = texture2D(page, uv); gl_FragColor = vec4(mix(c.rgb, vec3(0.85, 1.0, 0.92) * c.a, heat * 0.7), c.a) * alpha; }`, ['p', 'a']);
 
-  /* the name under fire: triangles cut from its painted letters. Each knows when it is hit, which way it flies and when it is home again */
+  /* The name under fire: it breaks along a net of cracks into slabs with a front and a depth. Each knows when it is hit,
+     which way it flies and when it is home again. Drawn from the back layer to the front one. */
   const RUBBLE = build(`
-    attribute vec4 p, a, b;                                /* corner and middle; hit, home and flight; chance, which corner, how cracked and since when */
-    uniform vec2 centre, area; uniform float aspect, age; varying vec2 uv; varying vec3 rim; varying float heat, crack, lit;
+    attribute vec4 p, a, b;                                /* corner and middle; hit, home and flight; chance, how near the rim, how cracked and since when */
+    uniform vec2 centre, area; uniform vec3 glare; uniform float aspect, age, layer, dusk, tremble; varying vec2 uv; varying float rim, heat, crack, lit, shade, glow;
     void main(){
-      float t = max(0.0, age - a.x), back = clamp((age - a.y + 1.0) / 1.0, 0.0, 1.0), ease = back * back * (3.0 - 2.0 * back), away = (1.0 - exp(-2.6 * t)) * (1.0 - ease);
-      float spin = (b.x - 0.5) * 9.0 * away, flip = cos(away * (4.0 + 9.0 * fract(b.x * 7.0)));
-      vec2 e = p.xy - p.zw; e = vec2(e.x * cos(spin) - e.y * sin(spin), e.x * sin(spin) + e.y * cos(spin)); e.y *= mix(1.0, flip, min(1.0, away * 3.0));
-      vec2 fly = a.zw * (away + 0.1 * t * (1.0 - ease)); float curl = 1.1 * ease * (1.0 - ease) * 4.0 * (b.x - 0.3);      /* home along a curve */
-      fly = vec2(fly.x * cos(curl) - fly.y * sin(curl), fly.x * sin(curl) + fly.y * cos(curl));
-      vec2 at = centre + p.zw + fly + e * (1.0 + away * (fract(b.x * 13.0) - 0.25));
-      uv = (p.xy + centre - vec2(-aspect, 1.0)) / vec2(2.0 * aspect, -2.0) - area;
-      rim = vec3(step(b.y, 0.5), step(0.5, b.y) * step(b.y, 1.5), step(1.5, b.y));
-      heat = step(0.001, t) * (0.25 + 0.75 * exp(-1.5 * t)) * (1.0 - ease); lit = 1.3 * exp(-pow((age - a.y) * 5.0, 2.0)) * step(0.001, t);
-      crack = b.z * smoothstep(0.0, 0.05, age - b.w) * (0.35 + 0.65 * exp(-1.2 * max(0.0, age - b.w))) * (1.0 - smoothstep(-0.9, 0.0, age - a.y));
+      float t = max(0.0, age - a.x), back = clamp((age - a.y) / 1.7 + 1.0, 0.0, 1.0), ease = back * back * back * (back * (back * 6.0 - 15.0) + 10.0);
+      float away = (0.66 * (1.0 - exp(-6.5 * t)) + 0.11 * t) * (1.0 - ease), far = min(1.0, length(a.zw) * 1.6), loose = min(1.0, away * 5.0);
+      float turn = b.x * 43.0, angle = (fract(b.x * 5.0) - 0.5) * 17.0 * away; vec3 axis = vec3(cos(turn), sin(turn), 0.0);      /* it tumbles, each about its own axis */
+      vec3 n = vec3(0.0, 0.0, 1.0) * cos(angle) + cross(axis, vec3(0.0, 0.0, 1.0)) * sin(angle);
+      vec3 e = vec3(p.xy - p.zw, 0.0); e = e * cos(angle) + cross(axis, e) * sin(angle) + axis * dot(axis, e) * (1.0 - cos(angle)) - n * layer * 0.0045 * loose;
+      float near = 1.0 / (1.0 - (fract(b.x * 13.0) * 1.35 - 0.45) * away * far * 0.62), curl = 2.6 * ease * (1.0 - ease) * (b.x - 0.35);      /* some fly at you, some away */
+      vec2 fly = a.zw * away; fly = vec2(fly.x * cos(curl) - fly.y * sin(curl), fly.x * sin(curl) + fly.y * cos(curl));
+      vec2 at = centre + p.zw + (fly + e.xy) * near + tremble * 0.0035 * vec2(sin(age * 71.0 + b.x * 40.0), cos(age * 83.0 + b.x * 70.0));
+      uv = (p.xy + centre - vec2(-aspect, 1.0)) / vec2(2.0 * aspect, -2.0) - area; rim = b.y;
+      heat = step(0.001, t) * exp(-1.5 * t) * (1.0 - ease); lit = exp(-pow((age - a.y) * 4.2, 2.0));
+      crack = b.z * smoothstep(0.0, 0.05, age - b.w) * (0.3 + 0.7 * exp(-1.1 * max(0.0, age - b.w))) * (1.0 - smoothstep(-1.0, 0.0, age - a.y));
+      shade = mix(1.0, 0.3 + 0.7 * abs(dot(n, normalize(vec3(0.45, 0.5, 0.75)))), loose);
+      vec2 d = at - glare.xy; glow = glare.z * exp(-length(d) * 1.5);
       gl_Position = vec4(at / vec2(aspect, 1.0), 0.0, 1.0);
     }`, `
-    varying vec2 uv; varying vec3 rim; varying float heat, crack, lit; uniform sampler2D page;
+    varying vec2 uv; varying float rim, heat, crack, lit, shade, glow; uniform sampler2D page; uniform float layer, dusk;
     void main(){
-      vec4 c = texture2D(page, uv); float edge = min(rim.x, min(rim.y, rim.z)), line = exp(-edge * 16.0);
-      vec3 hot = mix(vec3(0.1, 0.85, 0.45), vec3(0.85, 1.0, 0.92), smoothstep(0.75, 1.0, heat) + 0.5 * line);
-      vec3 tint = mix(c.rgb, hot * c.a, min(1.0, heat * 1.15 + lit));
-      tint = mix(tint, vec3(0.03, 0.62, 0.32) * c.a, min(1.0, crack * line * 1.4));
-      gl_FragColor = vec4(tint, c.a);
+      float ink = texture2D(page, uv).a, edge = smoothstep(0.8, 1.0, rim);
+      vec3 c = vec3(1.0) * shade * mix(1.0, 0.36, dusk) + mix(vec3(0.3, 1.0, 0.62), vec3(1.0), 0.4) * glow;
+      c = mix(c, mix(vec3(0.12, 0.9, 0.48), vec3(0.95, 1.0, 0.97), smoothstep(0.55, 1.0, heat)), min(1.0, heat * 1.3 + lit * 0.85));
+      c = mix(c, vec3(0.04, 0.6, 0.32) + vec3(0.5, 0.6, 0.5) * heat, min(1.0, crack * edge * 1.2));
+      if (layer > 0.5) c = mix(vec3(0.015, 0.2, 0.11), vec3(0.06, 0.62, 0.34), heat) * (0.5 + 0.7 * shade);
+      gl_FragColor = vec4(min(c, 1.0), 1.0) * ink;
     }`, ['p', 'a', 'b']);
+
+  /* the air over the sky: dusk, the light of something bright in it, a shock front running out */
+  const AIR = build(SCREEN, `
+    varying vec2 at; uniform vec3 glare; uniform vec2 centre; uniform float dusk, shock; uniform sampler2D noise; ${DITHER}
+    void main(){
+      float r = length(at - glare.xy); vec3 c = mix(vec3(0.05, 0.55, 0.3), vec3(0.6, 0.95, 0.78), exp(-r * 5.0)) * glare.z * (0.55 * exp(-r * 1.6) + 0.5 * exp(-r * 6.0));
+      vec2 d = at - centre; float far = length(d), front = 3.4 * (1.0 - exp(-0.95 * shock)), off = (far - front) / (0.03 + 0.12 * shock), torn = texture2D(noise, vec2(atan(d.y, d.x) / 6.28318 * 3.0, 0.3 + shock * 0.1)).r;
+      c += step(0.0001, shock) * exp(-shock * 1.9) * (mix(vec3(0.25, 0.95, 0.58), vec3(1.0), 0.45) * exp(-off * off) * (0.35 + 1.1 * torn) + vec3(0.04, 0.4, 0.22) * smoothstep(0.0, -5.0, off) * smoothstep(-26.0, -5.0, off) * torn);
+      float a = dusk * (0.45 + 0.35 * smoothstep(0.2, 1.8, length(at))); c = 1.0 - exp(-c * 1.2);
+      gl_FragColor = vec4(c + dither() * step(0.002, c.g), a);
+    }`, ['p']);
+  /* the great fireball: a white-hot head that pushes a glowing bow before it and drags a burning tail */
+  const FIREBALL = build(`
+    attribute vec2 p; uniform vec2 head, dir; uniform float aspect, size, tail; varying vec2 q;
+    void main(){ q = vec2(mix(-tail / size, 6.0, p.x * 0.5 + 0.5), p.y * 6.0); gl_Position = vec4((head + (dir * q.x + vec2(-dir.y, dir.x) * q.y) * size) / vec2(aspect, 1.0), 0.0, 1.0); }`, `
+    varying vec2 q; uniform float size, tail, light, time; uniform sampler2D noise;
+    void main(){
+      float len = tail / size, back = max(0.0, -q.x), u = clamp(back / len, 0.0, 1.0), wide = (1.15 + 0.045 * back) * (1.0 - 0.75 * u);
+      float slow = texture2D(noise, vec2(back * 0.035 + time * 1.3, q.y / wide * 0.12 + 0.3)).r, fast = texture2D(noise, vec2(back * 0.11 + time * 2.9, q.y / wide * 0.3 + slow * 0.25)).g;
+      float y = abs(q.y + (slow - 0.5) * back * 0.09) / wide, flame = smoothstep(1.25, 0.1, y + (fast - 0.5) * 1.1 * smoothstep(0.0, 5.0, back)) * pow(1.0 - u, 1.4) * smoothstep(1.2, -0.6, q.x);
+      float heart = exp(-y * y * 9.0) * pow(1.0 - u, 2.4) * smoothstep(0.8, -0.4, q.x), ember = smoothstep(0.42, 0.6, texture2D(noise, vec2(back * 0.23 + time * 3.6, q.y * 0.31)).r * texture2D(noise, vec2(back * 0.071 + time * 1.9, q.y * 0.113 + 0.4)).g) * smoothstep(3.6, 1.0, abs(q.y)) * (1.0 - u) * smoothstep(0.0, 4.0, back);
+      float far = length(q), ball = 2.6 * exp(-far * far * 0.75) + 0.5 * exp(-far * 0.8) * smoothstep(6.0, 3.0, far), bow = exp(-pow((length(q * vec2(1.0, 0.8)) - 1.7) * 2.6, 2.0)) * smoothstep(-0.6, 1.4, q.x);
+      vec3 c = mix(vec3(0.03, 0.62, 0.32), vec3(0.55, 1.0, 0.75), flame * fast * 1.3) * flame * (0.5 + 1.1 * fast) + vec3(0.95, 1.0, 0.97) * (heart * 1.2 + ball) + vec3(0.35, 1.0, 0.66) * (bow * 0.85 + ember * 0.9);
+      c = 1.0 - exp(-c * 1.5 * light); gl_FragColor = vec4(c, max(c.r, max(c.g, c.b)));
+    }`, ['p']);
+  /* the snap. A hush falls over the page, one wave of light runs out from the word, and what it wakes turns to dust.
+     Coming back, the wave runs in again and brings the light with it. HUSH is the sky, PAGE what stays, DUST what goes */
+  const WAVE = `
+    uniform vec2 centre; uniform vec3 well; uniform float wave, power, edge, dusk;
+    float crest(vec2 at){ float s = length(at - centre) - wave; return power * exp(-s * s / (s > 0.0 ? 0.0006 : 0.006 + 0.012 * max(wave, 0.0))); }
+    float shade(vec2 at){ return dusk * (0.7 - 0.45 * exp(-length(at - well.xy) / well.z * 1.3)) * smoothstep(edge + 0.3, edge - 0.3, length(at - centre)); }
+    vec2 ripple(vec2 at){ vec2 d = at - centre; float far = length(d), s = (far - wave) / 0.13; return d / (far + 0.01) * power * exp(-s * s) * 0.018; }`;
+  const HUSH = build(SCREEN, `
+    varying vec2 at; uniform float glow; uniform sampler2D noise; ${WAVE} ${DITHER}
+    void main(){
+      vec2 d = at - centre; float far = length(d), torn = mix(0.45, texture2D(noise, vec2(atan(d.y, d.x) * 0.5, 0.2 + wave * 0.06)).r, smoothstep(0.1, 1.2, far)), wake = power * smoothstep(wave, wave - 1.1, far) * smoothstep(wave - 2.6, wave - 0.9, far);
+      vec3 c = mix(vec3(0.2, 0.95, 0.56), vec3(1.0), 0.35) * crest(at) * (0.16 + 0.55 * torn) + vec3(0.03, 0.3, 0.16) * wake * torn + vec3(0.35, 1.0, 0.66) * glow * (exp(-far * 9.0) + 0.25 * exp(-far * 2.4));
+      c = 1.0 - exp(-c); gl_FragColor = vec4(c + dither() * step(0.002, c.g), shade(at));
+    }`, ['p']);
+  /* when the grain at this spot of the page wakes, and when it is home: PAGE draws it until then, and DUST in between */
+  const GRAIN = `
+    uniform sampler2D plan, noise; uniform float age, back;
+    float luck(vec2 p){ return fract(texture2D(noise, p * vec2(37.0, 23.0)).r * 17.0); }
+    float wakes(vec2 p){ return 0.3 + 1.9 * texture2D(plan, p).r + 0.25 * luck(p); }
+    float lands(vec2 p){ return back + 1.6 * (1.0 - texture2D(plan, p).r) + 0.2 * luck(p) + 1.5; }`;
+  const PAGE = build(SCREEN, `
+    varying vec2 at; uniform sampler2D page; uniform vec2 cells; uniform float aspect, going; ${WAVE} ${GRAIN}
+    void main(){
+      vec2 spot = at - ripple(at); vec2 uv = vec2(spot.x / aspect, -spot.y) * 0.5 + 0.5, p = (floor(uv * cells) + 0.5) / cells; vec4 c = texture2D(page, uv); if (c.a < 0.002) discard;
+      float lit = crest(at);
+      if (going > 0.5 && age > wakes(p) && age < lands(p)) discard;
+      gl_FragColor = vec4(mix(c.rgb, vec3(0.75, 1.0, 0.86) * c.a, 0.6 * min(lit, 1.0)) * (1.0 - shade(at) * (1.0 - min(lit, 1.0))), c.a);
+    }`, ['p']);
+  /* one grain for every pixel or so of ink, showing just that bit of the painted page until it comes loose. Three in four are drawn into the
+     disk of the black hole and hang there; the wind keeps the rest for a while. The plan says when each letter goes */
+  const DUST = build(`
+    attribute vec2 p; attribute vec4 any; uniform vec3 disk; uniform float aspect, grain, lag;
+    varying vec2 cell; varying float alpha, loose, light, blur; ${WAVE} ${GRAIN}
+    void main(){
+      float chance = any.x, other = any.y, deep = any.z, woke = age - wakes(p), left = lands(p) - age;
+      float u = clamp(woke / mix(2.2, 2.8, other), 0.0, 1.0), home = clamp(1.0 - left / 1.5, 0.0, 1.0);
+      float e = u * u * (3.0 - 2.0 * u) * (1.0 - home * home * home * (home * (home * 6.0 - 15.0) + 10.0)), mid = e * (1.0 - e) * 4.0;
+      vec2 from = vec2(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0) * vec2(aspect, 1.0), curl = texture2D(noise, from * 0.55 + vec2(e * 0.25, 0.0)).rg - 0.5, fine = texture2D(noise, from * 2.1 - e * 0.3).gr - 0.5;
+      float far = 0.4 + 0.75 * other + 0.7 * pow(deep, 5.0), r = well.z * far, side = fract(chance * 2.0) * 2.0 - 1.0, turn = step(0.5, chance) * 3.14159 + 1.5 * side * (0.3 + 0.7 * abs(side)) + 2.6 * log(far) + 2.4 * (1.0 - e) + 0.05 * age, lost = step(0.78, any.w);
+      vec2 o = vec2(cos(turn), sin(turn) * disk.x) * r, to = mix(well.xy + vec2(o.x * disk.y - o.y * disk.z, o.x * disk.z + o.y * disk.y), from + vec2(1.3, 0.8) * (0.4 + other) + curl * 1.5, lost);
+      loose = smoothstep(0.0, 0.16, u) * (1.0 - smoothstep(0.86, 1.0, home));
+      vec2 at = mix(from, to, e) + (curl * 1.5 + fine * 0.5 + vec2(0.0, 0.14)) * mid * (0.5 + deep) + ripple(from) * (1.0 - loose);
+      float near = step(0.985, deep), glint = pow(0.5 + 0.5 * sin(age * 2.6 + chance * 90.0), 14.0);
+      alpha = mix(1.0, mix(0.45 + 0.55 * deep, 0.3, near) * (1.0 - lag), loose) * step(0.0, woke) * step(0.0, left) * (1.0 - lost * smoothstep(0.45, 0.95, e)); cell = p; blur = near;
+      light = mix((1.0 - shade(at)) + crest(at), 0.75 + 1.1 * glint + 0.8 * crest(at) + 0.5 * exp(-2.0 * length(at - well.xy) / well.z), loose);
+      gl_Position = alpha <= 0.0 ? vec4(9.0) : vec4(at / vec2(aspect, 1.0), 0.0, 1.0); gl_PointSize = grain * mix(1.0, mix(0.9 + 1.1 * deep, 5.0, near) + 0.8 * glint, loose);
+    }`, `
+    varying vec2 cell; varying float alpha, loose, light, blur; uniform sampler2D page; uniform vec2 step_;
+    void main(){
+      vec4 c = texture2D(page, cell + (gl_PointCoord - 0.5) * step_); float round_ = smoothstep(1.0, 0.55 - 0.55 * blur, 2.0 * length(gl_PointCoord - 0.5));
+      gl_FragColor = vec4(min(mix(c.rgb, vec3(0.6, 1.0, 0.8) * c.a, loose * 0.5) * light, vec3(1.0)), c.a * mix(1.0, 0.35, loose)) * alpha * mix(1.0, round_, loose);
+    }`, ['p', 'any']);
 
   /* the constellation: lines that grow from star to star, and the stars. Both know when they light up */
   const LINES = build(`
@@ -666,28 +748,28 @@
   })();
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
-  /* ---------- the net for page sheets, the two sheets, and one for the name ---------- */
+  /* ---------- the net for page sheets, the two sheets, one for the name, and the plan for dust ---------- */
   const NET = phone ? [56, 110] : [150, 96], net = upload(Array.from({ length: (NET[0] + 1) * (NET[1] + 1) }, (_, i) => [i % (NET[0] + 1) / NET[0], Math.floor(i / (NET[0] + 1)) / NET[1]]).flat(), 2);
   const weave = new Uint16Array(NET[0] * NET[1] * 6);
   for (let y = 0, k = 0; y < NET[1]; y++) for (let x = 0; x < NET[0]; x++, k += 6){
     const a = y * (NET[0] + 1) + x, b = a + NET[0] + 1; weave.set([a, a + 1, b, a + 1, b + 1, b], k);
   }
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, weave, gl.STATIC_DRAW);
-  const sheets = [0, 1, 2].map(() => {
+  const sheets = [0, 1, 2, 3].map(() => {
     const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return t;
   });
   const trail = upload(Array.from({ length: 180 }, (_, i) => i / 179), 1);
-  const dust = upload(Array.from({ length: 110 }, () => [rnd() * TAU, 0.25 + rnd() * 0.75, 0.5 + rnd(), rnd()]).flat(), 4);
+  const puff = upload(Array.from({ length: 110 }, () => [rnd() * TAU, 0.25 + rnd() * 0.75, 0.5 + rnd(), rnd()]).flat(), 4);
 
   const bunch = upload(Array.from({ length: 24 }, (_, i) => { const a = [0.1 + 0.86 * i / 23, i % 2 ? rnd() * 0.4 : 0.6 + rnd() * 0.4, rnd()]; return [[-1, -1], [1, -1], [-1, 1], [1, -1], [1, 1], [-1, 1]].map(p => [...p, ...a]); }).flat(2), 5);
-  /* MB, drawn the way star maps do. The first four stars stand for the four secrets; every line starts at a star that is already lit */
-  const SIGN = [[-0.9, 0.46, 0.8], [-0.02, -0.44, 1.02], [0.36, 0.5, 1.24], [0.96, -0.16, 1.46], [-0.98, -0.48], [-0.5, -0.12], [-0.1, 0.48], [0.38, 0.05], [0.35, -0.47], [0.74, 0.42], [0.86, 0.22], [0.76, -0.44]];
+  /* MB, drawn the way star maps do. The first five stars stand for the five secrets; every line starts at a star that is already lit */
+  const SIGN = [[-0.9, 0.46, 0.8], [-0.02, -0.44, 1.02], [0.36, 0.5, 1.24], [0.96, -0.16, 1.46], [-0.98, -0.48, 0.58], [-0.5, -0.12], [-0.1, 0.48], [0.38, 0.05], [0.35, -0.47], [0.74, 0.42], [0.86, 0.22], [0.76, -0.44]];
   const links = [[0, 4, 1.8], [0, 5, 1.8], [1, 6, 1.9], [6, 5, 2.4], [2, 7, 2], [2, 9, 2], [3, 7, 2.1], [3, 11, 2.1], [7, 8, 2.5], [9, 10, 2.5], [10, 7, 3], [11, 8, 2.6]];
   const signLines = upload(links.flatMap(([a, b, when]) => [[0, -1], [1, -1], [0, 1], [1, -1], [1, 1], [0, 1]].map(p => [...p, when, ...SIGN[a].slice(0, 2), ...SIGN[b].slice(0, 2)])).flat(), 7);
-  const signStars = upload(SIGN.flatMap(([x, y, when], i) => [x, y, i < 4 ? 2 : 0.9, when ?? Math.min(...links.filter(l => l[1] === i).map(l => l[2] + 0.45))]), 4);
+  const signStars = upload(SIGN.flatMap(([x, y, when], i) => [x, y, i < 5 ? 2 : 0.9, when ?? Math.min(...links.filter(l => l[1] === i).map(l => l[2] + 0.45))]), 4);
 
   const splinters = upload(Array.from({ length: phone ? 1000 : 2200 }, () => { const s = [rnd() * TAU, 0.08 + Math.pow(rnd(), 1.4) * 0.92, rnd()]; return [...s, 0, ...s, 1]; }).flat(), 4);
   const CUT = phone ? [38, 76] : [88, 54], pieces = upload(Array.from({ length: CUT[0] * CUT[1] }, (_, i) => {
@@ -703,7 +785,9 @@
   let birth = null, sign = null;                            // the birth of the hole, and the constellation: seconds since each began
   const NOVA = 1.45, COLLAPSE = 3.8;                        // the birth: when the giant star explodes, and when the neutron star it leaves gives way
   let storm = null, wreck = null;                           // the meteor shower, and the name while it is in pieces
-  const SMASH = 6, WHOLE = 8.9;                             // the shower: when the great fireball hits the name, and when the name is whole again
+  const SMASH = 6.7, WHOLE = 10.6;                          // the shower: when the great fireball hits the name, and when the name is whole again
+  let dust = null;                                          // the snap: half a page blown away
+  const BACK = 5.5, SETTLED = 8.85;                          // when the wind turns, and when the last grain lies still
   let blast = null;                                         // the explosion: seconds since it went off, and since it was asked back (null until then)
 
   function resize(){                                       // checked every frame
@@ -749,11 +833,16 @@
     g.flare = smooth(q, 0.38, 0.55) * (1 - smooth(q, 0.57, 0.74)) + called * 0.3;   // the ring lights up as the last of the page goes in, and to be clicked
     const breath = (0.5 - 0.5 * Math.cos(time * 1.9)) * mix(0.4, 1, clamp(called / 0.6)) * (1 - g.feast) * (1 - smooth(dive, 0, 0.15));   // a slow pulse, loudest on the first page, held while pages move
     g.hole *= 1 + 0.12 * breath; g.glow = 0.45 * breath; g.flare += 0.5 * breath;
-    if (wreck && storm.age > SMASH){ const shake = 0.014 * Math.exp(-4.5 * (storm.age - SMASH)); g.x += shake * Math.sin(time * 71); g.y += shake * Math.sin(time * 89 + 1); }
+    if (wreck && storm.age > SMASH){ const shake = 0.024 * Math.exp(-2.8 * (storm.age - SMASH)); g.x += shake * Math.sin(time * 71); g.y += shake * Math.sin(time * 89 + 1); }
     /* held down it strains and shakes */
     g.flare += held * held * 5 + (sparks?.swish ? 1.6 * (1 - sparks.age) : 0); g.glow += held * held * 3;
     g.x += held * held * 0.011 * Math.sin(time * 41); g.y += held * held * 0.011 * Math.sin(time * 53);
     g.hole *= 1 - 0.3 * held;
+    g.half = dust ? smooth(dust.age, 1, 3.4) * (1 - smooth(dust.age, BACK + 0.6, SETTLED - 0.5)) : 0;
+    if (dust){                                              // scrolled out of sight it comes for the dust, and what it catches lights it up
+      const back = 1 - smooth(dust.age, BACK, BACK + 1.8);
+      g.y = mix(g.y, Math.min(g.y, 0.3), smooth(dust.age, 0.8, 3.2) * back); g.flare += 1.3 * smooth(dust.age, 2, 4.2) * back;
+    }
     /* the explosion throws everything out, and leaves nothing; asked back, it all falls in and the ring lights again */
     Object.assign(g, { white: 0, fling: 0, disk: 1, swarm: 1, empty: 0, zoom: 1 });
     if (blast?.back === null){
@@ -865,7 +954,9 @@
     u = use(SWARM, swarmMesh, 4, 2);
     gl.uniform2f(u.centre, g.x, g.y); gl.uniform3fv(u.e1, e1); gl.uniform3fv(u.e2, e2); gl.uniform3fv(u.e3, e3); gl.uniform2f(u.mouse, mouse.x, mouse.y);
     for (const [k, v] of Object.entries({ aspect, size: g.size, spin, flow, inner: g.hole * 2.4, thrown: g.fling, touch: mouse.touch, alpha_: g.swarm, grain: clamp(full * 0.0068, 1.15, 16 * dpr) })) gl.uniform1f(u[k], v);
-    gl.drawArrays(gl.POINTS, 0, Math.round(swarmMesh.count * clamp(full / 480, 0.05, 1)));
+    const shown = Math.round(swarmMesh.count * clamp(full / 480, 0.05, 1)), kept = g.half ? shown >> 1 : shown;
+    gl.drawArrays(gl.POINTS, 0, kept);
+    if (kept < shown){ gl.uniform1f(u.alpha_, g.swarm * (1 - g.half)); gl.drawArrays(gl.POINTS, kept, shown - kept); }
   }
 
   function drawSheet(texture, g, fall, land){
@@ -961,10 +1052,10 @@
     if (t < 0 && t + dt >= 0) sparks = { age: 0, at: [g.x, g.y], reach: 1.1 };
     if ((birth += dt) > COLLAPSE + 2) birth = null;
   }
-  /* four lights leave the hole, one for each secret; the lines join them */
+  /* five lights leave the hole, one for each secret; the lines join them */
   function drawSign(g, dt, seen, rest){
     const { x, y, size } = spot(document.querySelector('.sign')), at = { x: x + lean.x * 0.008, y: y - lean.y * 0.008 }, across = size * H;
-    if (!calm) SIGN.slice(0, 4).forEach(([sx, sy, when]) => {
+    if (!calm) SIGN.slice(0, 5).forEach(([sx, sy, when]) => {
       const s = (sign - when) / 0.8 + 1;
       if (s <= 0 || s >= 1.35) return;
       const to = [at.x + sx * size, at.y + sy * size], from = [g.x, g.y], path = to.map((v, k) => v - from[k]);
@@ -978,9 +1069,27 @@
   }
 
   /* ---------- the shower breaks the name ----------
-     It is painted once, cut into triangles, and every triangle is told beforehand when it is hit and when it is home
-     again, so the name always ends whole. The real letters stay in the page, unseen until then. */
-  const title = document.getElementById('name');
+     It is painted once, broken into slabs, and every slab is told beforehand when it is hit and when it is home again,
+     so the name always ends whole. The real letters stay in the page, unseen until then. */
+  const title = document.getElementById('name'), first = document.getElementById('top');
+  function split(area, seeds){                              // the ground around each seed that is nearest to it
+    return seeds.map((s, i) => {
+      let shape = [[area[0], area[1]], [area[2], area[1]], [area[2], area[3]], [area[0], area[3]]];
+      const near = seeds.map((o, k) => [Math.hypot(o[0] - s[0], o[1] - s[1]), k]).sort((a, b) => a[0] - b[0]);
+      for (const [far, k] of near){
+        if (k === i) continue;
+        if (far > 2 * Math.max(...shape.map(v => Math.hypot(v[0] - s[0], v[1] - s[1])))) break;
+        const o = seeds[k], n = [o[0] - s[0], o[1] - s[1]], c = (o[0] ** 2 + o[1] ** 2 - s[0] ** 2 - s[1] ** 2) / 2, side = v => v[0] * n[0] + v[1] * n[1] - c;
+        shape = shape.flatMap((v, j) => {
+          const w = shape[(j + 1) % shape.length], a = side(v), b = side(w), out = a <= 0 ? [v] : [];
+          if (a < 0 !== b < 0) out.push([0, 1].map(m => v[m] + (w[m] - v[m]) * a / (a - b)));
+          return out;
+        });
+        if (shape.length < 3) return [];
+      }
+      return shape;
+    }).filter(shape => shape.length > 2);
+  }
   function shatter(from){
     const box = title.getBoundingClientRect(), em = parseFloat(getComputedStyle(title).fontSize), k = 2 / H, unit = em * k;
     const area = { left: box.left - em * 0.1, top: box.top - em * 0.1, width: box.width + em * 0.2, height: box.height + em * 0.35 };
@@ -992,58 +1101,98 @@
     for (let i = 0; i < cols * rows; i++) if (ink[i * 4 + 3] > 150) spots.push([(i % cols + 0.5) / cols, (Math.floor(i / cols) + 0.5) / rows]);
     const place = ([x, y]) => [((area.left + x * area.width) / W * 2 - 1) * aspect, 1 - (area.top + y * area.height) * k];
     const nearest = (x, y) => spots.reduce((a, b) => Math.hypot(b[0] - x, (b[1] - y) * 0.5) < Math.hypot(a[0] - x, (a[1] - y) * 0.5) ? b : a);
-    /* small ones chip at it, quicker and quicker, all over; then the great one */
-    const hits = (wide ? [1.5, 2.3, 2.95, 3.4, 3.8, 4.15, 4.45, 4.7] : [1.6, 2.6, 3.3, 3.9, 4.4]).map((when, i) => {
+    /* small ones chip at it, quicker and quicker, all over; then, after a breath, the great one */
+    const hits = (wide ? [1.7, 2.6, 3.2, 3.65, 4, 4.3, 4.55] : [1.9, 3, 3.7, 4.3]).map((when, i) => {
       const x = ((i * 0.382 + 0.86) % 1) * 0.94 + 0.03, low = x > 0.7 || i % 2;                        // the first line is shorter
-      return { when, life: 0.5, long: 1.6, size: 0.015, wide: unit * some(0.18, 0.27), at: place(nearest(x, low ? some(0.6, 0.85) : some(0.1, 0.35))) };
+      return { when, life: 0.5, long: 1.6, size: 0.015, wide: unit * some(0.16, 0.26), at: place(nearest(x, low ? some(0.6, 0.85) : some(0.1, 0.35))) };
     });
-    hits.push({ when: SMASH, life: 0.95, long: 2.6, size: wide ? 0.04 : 0.028, wide: unit * 1.12, at: place(nearest(0.46, 0.45)), great: true });
+    const last = { when: SMASH, life: 2.1, long: 2.9, size: wide ? 0.06 : 0.045, wide: unit * 1.35, at: place(nearest(0.46, 0.45)), great: true }; hits.push(last);
     for (const h of hits){ const d = h.at.map((v, i) => v - from[i]), far = Math.hypot(...d); h.dir = d.map(v => v / far); }
-    /* the triangles: a crooked net over the name */
-    const cell = em * 0.12, nx = Math.ceil(area.width / cell), ny = Math.ceil(area.height / cell), last = hits[hits.length - 1], data = [];
-    const knots = Array.from({ length: (nx + 1) * (ny + 1) }, (_, i) => { const x = i % (nx + 1), y = Math.floor(i / (nx + 1)); return place([(x + (x % nx ? some(-0.36, 0.36) : 0)) / nx, (y + (y % ny ? some(-0.36, 0.36) : 0)) / ny]); });
-    for (let i = 0; i < nx * ny; i++){
-      const o = i + Math.floor(i / nx), q = [knots[o], knots[o + 1], knots[o + nx + 1], knots[o + nx + 2]];
-      for (const three of Math.random() < 0.5 ? [[0, 1, 2], [1, 3, 2]] : [[0, 1, 3], [0, 3, 2]]){
-        const corners = three.map(n => q[n]), mid = [0, 1].map(n => (corners[0][n] + corners[1][n] + corners[2][n]) / 3), chance = Math.random();
-        const far = h => Math.hypot(mid[0] - h.at[0], mid[1] - h.at[1]) / h.wide, hit = hits.find(h => far(h) < 0.7 + 0.55 * chance);
-        let when = 99, home = 99, fly = [0, 0];
-        if (hit){
-          const push = hit.great ? unit * some(0.7, 2.3) : unit * some(0.35, 0.95), out = mid.map((v, n) => (v - hit.at[n]) / hit.wide);
-          when = hit.when + (hit.great ? 0.09 * far(hit) : 0); home = mix(WHOLE, WHOLE - 0.95, clamp(far(last) / 2.4)) - 0.25 * Math.random();
-          fly = out.map((v, n) => (v * 0.75 + hit.dir[n] * 0.45 + some(-0.35, 0.35)) * push);
-        }
-        const near = hits.reduce((a, b) => far(b) < far(a) ? b : a), cracked = Math.exp(-Math.max(0, far(near) - 1) * (near.great ? 2.4 : 1.6)) * (chance > 0.25 ? 1 : 0.2);
-        if (!hit) home = WHOLE;
-        corners.forEach((c, n) => data.push(...c, ...mid, when, home, ...fly, chance, n, cracked, near.when));
+    /* where it breaks: fine near every hit, coarse between them */
+    const low = place([0, 1]), high = place([1, 0]), bell = () => some(-1, 1) + some(-1, 1), seeds = [];
+    const seed = (x, y) => { if (x > low[0] && x < high[0] && y > low[1] && y < high[1]) seeds.push([x, y]); };
+    for (let i = 0; i < (wide ? 190 : 130); i++) seed(some(low[0], high[0]), some(low[1], high[1]));
+    for (const h of hits) for (let i = 0; i < (h.great ? wide ? 260 : 170 : wide ? 26 : 20); i++) seed(h.at[0] + bell() * h.wide * (h.great ? 0.42 : 0.6), h.at[1] + bell() * h.wide * (h.great ? 0.42 : 0.6));
+    const data = [];
+    for (const shape of split([...low, ...high], seeds)){
+      const mid = [0, 1].map(n => shape.reduce((sum, v) => sum + v[n], 0) / shape.length), chance = Math.random(), big = Math.min(1, Math.max(...shape.map(v => Math.hypot(v[0] - mid[0], v[1] - mid[1]))) / unit * 5);
+      const far = h => Math.hypot(mid[0] - h.at[0], mid[1] - h.at[1]) / h.wide, hit = hits.find(h => far(h) < 0.72 + 0.4 * chance), across = (mid[0] - low[0]) / (high[0] - low[0]);
+      let when = 99, fly = [0, 0]; const home = WHOLE - 1.15 + 0.85 * across + (hit ? some(0, 0.2) : 0.1);      // they come home from left to right, and a glint runs with them
+      if (hit){
+        const push = (hit.great ? unit * some(1.1, 3.6) : unit * some(0.35, 1.1)) * mix(1.25, 0.6, big), out = mid.map((v, n) => (v - hit.at[n]) / hit.wide);
+        when = hit.when + (hit.great ? 0.07 * far(hit) : 0);
+        fly = out.map((v, n) => (v * 0.95 + hit.dir[n] * 0.32 + some(-0.32, 0.32)) * push);
       }
+      const near = hits.reduce((a, b) => far(b) < far(a) ? b : a), cracked = Math.exp(-Math.max(0, far(near) - 1) * (near.great ? 2 : 1.6));
+      const put = (v, rim) => data.push(...v, ...mid, when, home, ...fly, chance, rim, cracked, near.when);
+      shape.forEach((v, i) => { put(mid, 0); put(v, 1); put(shape[(i + 1) % shape.length], 1); });
     }
-    wreck = { hits, mesh: upload(data, 12), box, W, H };
-    title.style.webkitTextFillColor = 'transparent';
+    wreck = { hits, last, mesh: upload(data, 12), box, W, H };
+    title.style.webkitTextFillColor = 'transparent'; document.documentElement.classList.add('storm');
   }
   function mend(){
     if (!wreck) return;
-    gl.deleteBuffer(wreck.mesh.buffer); wreck = null; title.style.webkitTextFillColor = '';
+    gl.deleteBuffer(wreck.mesh.buffer); wreck = null; title.style.webkitTextFillColor = first.style.translate = ''; document.documentElement.classList.remove('storm');
+  }
+  const along = ({ at, dir, long }, v) => [0, 1].map(n => at[n] + dir[n] * long * (v - 1));      // where a meteor is on its way in: it lands at 1
+  const plunge = ({ when, life }) => { const s = (storm.age - when) / life + 1; return s < 1 ? Math.max(0, s) ** 1.9 : 1 + (s - 1) * 1.9; };      // the great one hangs, then falls
+  const air = (u, { x, y, glare = [0, 0, 0], ...rest }) => { gl.uniform3fv(u.glare, glare); setAt(u, { x, y }, { dusk: 0, shock: 0, ...rest }); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+  function mood(){                                          // it gets dark, darker still in the breath before the great one, and light again with the name
+    const { age } = storm, past = age - SMASH, dusk = (0.62 * smooth(age, 0.3, 3.6) + 0.38 * smooth(age, 4.3, 5.2)) * (1 - 0.55 * smooth(past, 0, 0.25)) * (1 - smooth(age, WHOLE - 2.2, WHOLE - 0.4));
+    const v = wreck ? plunge(wreck.last) : 0, fire = v > 0 && past < 0.7 ? smooth(v, 0.05, 0.9) * (1 - smooth(past, 0, 0.7)) : 0;
+    return { dusk, past, v, glare: fire ? [...along(wreck.last, Math.min(v, 1)), 1.5 * fire] : [0, 0, 0], tremble: smooth(age, 3.2, SMASH - 0.2) * (past < 0 ? 1 : 0) };
   }
   function drawWreck(){
-    const { hits, mesh, box } = wreck, { age } = storm, now = title.getBoundingClientRect();
-    if (age > WHOLE || W !== wreck.W || H !== wreck.H || now.width !== box.width) return mend();      // it no longer fits
-    const x = (now.left - box.left) * 2 / H, y = (box.top - now.top) * 2 / H, u = use(RUBBLE, mesh, 4, 4, 4);      // a page that scrolls takes it along
+    const { hits, mesh, box, last } = wreck, { age } = storm, now = title.getBoundingClientRect(), { dusk, glare, tremble, past: since, v } = mood();
+    if (age > WHOLE + 0.4 || W !== wreck.W || H !== wreck.H || now.width !== box.width) return mend();      // done, or it no longer fits
+    first.style.translate = since > 0 && since < 1.1 ? `${11 * Math.exp(-3.6 * since) * Math.sin(since * 47)}px ${9 * Math.exp(-3.6 * since) * Math.sin(since * 59 + 1)}px` : '';      // the blow shakes the page
+    const x = (now.left - box.left) * 2 / H, y = (box.top - now.top) * 2 / H, move = p => [p[0] + x, p[1] + y];      // a page that scrolls takes it along
+    const land = h => {                                     // a small one comes in, hits and leaves a puff
+      const s = (age - h.when) / h.life + 1, past = age - h.when, spot = move(h.at);
+      if (s <= 0 || past > 1.1) return;
+      const head = move(along(h, Math.min(1, s)));
+      if (s < 1) drawMeteor(head, move(along(h, Math.max(0, s - 0.55))), h, 1.25 * smooth(s, 0, 0.3), 0.5, 0.2);
+      const left = 0.3 * smooth(s, 0.3, 1) * (1 - smooth(past, 0, 0.9)); if (left > 0) drawMeteor(head, move(along(h, 0)), { size: h.size * 0.7 }, left, 0.95, 0, 0);
+      if (past < 0) return;
+      const glow = h.wide * 0.45; drawMeteor(spot, move(along(h, 1 - 8 * glow / h.long)), { size: glow }, 1.3 * Math.exp(-past * 9), 0.8, 0.8);
+      setAt(use(SPARKS, puff, 4), { x: spot[0], y: spot[1] }, { age: past / 1.1, reach: h.wide * 3.2, grain: 2.6 * dpr }); gl.drawArrays(gl.POINTS, 0, puff.count);
+    };
+    const u = use(RUBBLE, mesh, 4, 4, 4);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, sheets[2]); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(u.page, 1);
-    gl.uniform2f(u.area, x / 2 / aspect, -y / 2); setAt(u, { x, y }, { age }); gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
-    for (const { when, life, long, size, wide, at, dir, great } of hits){
-      const s = (age - when) / life + 1, past = age - when, on = v => [at[0] + x + dir[0] * long * (v - 1), at[1] + y + dir[1] * long * (v - 1)];
-      if (s <= 0) continue;
-      const end = great ? 1.75 : 1, head = on(Math.min(s, end)), start = on(0);
-      if (s < end) drawMeteor(head, on(Math.max(0, s - 0.55)), { size }, (great ? 2 : 1.25) * smooth(s, 0, 0.3) * (great ? 1 - smooth(s, 1.1, end) : 1), great ? 0.75 : 0.5, great ? 0.9 : 0.2);
-      const hang = great ? 2.4 : 0.9, left = smooth(s, 0.3, 1) * (1 - smooth(past, 0, hang));      // the trail it leaves, fading where it hangs
-      if (left > 0) drawMeteor(head, start, { size: size * 0.7 }, (great ? 0.6 : 0.3) * left, 0.95, 0, 0);
-      if (past < 0 || past > 1.1) continue;
-      const spot = [at[0] + x, at[1] + y], flash = Math.exp(-past * (great ? 4 : 9));
-      const glare = great ? 0.13 : wide * 0.45; drawMeteor(spot, on(1 - 8 * glare / long), { size: glare }, (great ? 1.9 : 1.3) * flash, 0.8, great ? 1.4 : 0.8);
-      setAt(use(SPARKS, dust, 4), { x: spot[0], y: spot[1] }, { age: past / 1.1, reach: great ? 1.1 : wide * 3.2, grain: (great ? 4.5 : 2.6) * dpr }); gl.drawArrays(gl.POINTS, 0, dust.count);
-      if (great) drawStreaks({ x: spot[0], y: spot[1] }, past, false, 0.9 * smooth(past, 0, 0.06) * (1 - smooth(past, 0.25, 1)), 0.9);
+    gl.uniform2f(u.area, x / 2 / aspect, -y / 2); gl.uniform3fv(u.glare, glare);
+    for (let layer = age > hits[0].when ? 7 : 0; layer >= 0; layer--){ setAt(u, { x, y }, { age, dusk, tremble, layer }); gl.drawArrays(gl.TRIANGLES, 0, mesh.count); }
+    hits.forEach(h => h.great || land(h));
+    /* the great one goes straight through */
+    const spot = move(last.at), g = { x: spot[0], y: spot[1] };
+    if (v > 0 && v < 2){
+      const head = move(along(last, v)), f = use(FIREBALL, quad, 2);
+      gl.uniform2fv(f.head, head); gl.uniform2fv(f.dir, last.dir); for (const [n, value] of Object.entries({ aspect, size: last.size, tail: 1.9 * smooth(v, 0, 0.5) + 0.2, light: smooth(v, 0.02, 0.3) * (1 - smooth(v, 1.25, 2)), time })) gl.uniform1f(f[n], value);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
+    const hang = 0.55 * (1 - smooth(since, 0.2, 3)); if (since > 0 && hang > 0) drawMeteor(move(along(last, 1.5)), move(along(last, 0)), { size: last.size * 0.9 }, hang, 0.95, 0, 0);      // its trail hangs in the sky
+    if (since < 0 || since > 3) return;
+    drawStreaks(g, since, false, 0.95 * smooth(since, 0.05, 0.4) * (1 - smooth(since, 0.5, 2.1)), 1.5);
+    setAt(use(SPARKS, puff, 4), g, { age: since / 3, reach: 1.9, grain: 4.2 * dpr }); gl.drawArrays(gl.POINTS, 0, puff.count);
+    if (since < 1.4) drawMeteor(spot, move(along(last, 1 - 1.4 / last.long)), { size: 0.17 }, 2.4 * Math.exp(-since * 3.4), 0.7, 1.3);      // the flash hides where it all starts
+  }
+
+  /* ---------- the snap: half the letters blow away as dust, and come back ---------- */
+  function pace(){                                          // time slows to a stop, and runs backwards for a moment on the way back
+    const { age } = dust, end = smooth(age, BACK + 2.2, SETTLED);
+    return mix(1, 0.04, smooth(age, 0, 0.7) * (1 - end)) - 1.6 * smooth(age, BACK, BACK + 1) * (1 - end);
+  }
+  function drawDust(g){
+    const { age, grid, from } = dust, far = 2 * Math.hypot(aspect, 1), inward = age > BACK, wave = far * (inward ? (BACK + 2.8 - age) / 1.05 : (age - 0.5) / 1.25);
+    const front = { wave, power: inward ? smooth(age, BACK + 1.6, BACK + 2.4) * (1 - smooth(age, BACK + 2.8, BACK + 3.1)) * 0.7 : wave > 0 ? Math.exp(-0.3 * wave) : 0, edge: inward ? wave : 99, dusk: 0.9 * smooth(age, 0, 0.55) };
+    const bind = (unit, slot) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, sheets[slot]); };
+    const lay = (u, more) => { setAt(u, from, { ...front, ...more }); gl.uniform3f(u.well, g.x, g.y, g.size); };
+    lay(use(HUSH, screenMesh, 2), { glow: smooth(age, 0, 0.45) * (1 - smooth(age, 0.5, 1.5)) + 0.7 * smooth(age, BACK + 2.4, BACK + 2.9) * (1 - smooth(age, BACK + 2.9, SETTLED)) }); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    bind(2, 3);
+    const cells = [canvas.width / dust.px, canvas.height / dust.px], sheet = (u, slot) => { bind(1, slot); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(u.page, 1); gl.uniform1i(u.plan, 2); };
+    for (const going of [0, 1]){ const u = use(PAGE, screenMesh, 2); lay(u, { age, back: BACK, going }); gl.uniform2fv(u.cells, cells); sheet(u, going); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    const u = use(DUST, grid, 2, 4); lay(u, { back: BACK, grain: dust.px }); sheet(u, 1);
+    gl.uniform2f(u.step_, 1 / cells[0], 1 / cells[1]); gl.uniform3f(u.disk, Math.cos(g.tilt), Math.cos(g.roll), Math.sin(g.roll));
+    for (const lag of [0.66, 0.33, 0]){ gl.uniform1f(u.age, age - lag * 0.14); gl.uniform1f(u.lag, lag); gl.drawArrays(gl.POINTS, 0, grid.count); }      // a grain and its fading trail
   }
   function told(){ if (storm && !storm.told){ storm.told = true; dispatchEvent(new Event('showered')); } }
 
@@ -1081,9 +1230,9 @@
       if (s >= 1){ ball = null; sparks = { age: 0, at: [g.x, g.y], reach: 0.5, swish: true }; }
     }
     if (sparks){
-      const u = use(SPARKS, dust, 4);
+      const u = use(SPARKS, puff, 4);
       gl.uniform2fv(u.centre, sparks.at); gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.age, sparks.age); gl.uniform1f(u.reach, sparks.reach); gl.uniform1f(u.grain, 4 * dpr);
-      gl.drawArrays(gl.POINTS, 0, dust.count);
+      gl.drawArrays(gl.POINTS, 0, puff.count);
       if ((sparks.age += dt / 1.1) >= 1) sparks = null;
     }
     held = clamp(held + (pressed ? dt / 3 : -dt * 1.6));
@@ -1095,9 +1244,10 @@
     if (!calm && !dive) follow(old, view.moving, dt);       // on the way in it stays where it was clicked
     const g = placeGalaxy(view);
     if (!calm){
-      time += dt; whirl += dt * (1 + 0.5 * chase.near); flow += dt * (0.011 + 0.12 * g.feast);
+      const on = dust ? dt * pace() : dt;
+      time += on; whirl += on * (1 + 0.5 * chase.near); flow += on * (0.011 + 0.12 * g.feast);
       if (blast && blast.back !== null) spin -= dt * 2.6 * (1 - smooth(blast.back, 0.8, 2.4));      // it winds itself up again
-      if (!drag) spin += dt * (thrown - 0.2 - 0.7 * g.feast - 0.5 * dive * (1 - dive));
+      if (!drag) spin += on * (thrown - 0.2 - 0.7 * g.feast - 0.5 * dive * (1 - dive));
       thrown *= Math.exp(-dt * 1.6);
       const soft = 1 - Math.exp(-dt * 4);
       called += ((view.moving || !old.contains(door) ? 0 : door.matches(':hover,:focus-visible') ? 1.6 : 0.6) - called) * soft;
@@ -1112,16 +1262,21 @@
     gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.lit, (1 - 0.75 * g.empty) * (birth === null ? 1 : smooth(birth, COLLAPSE, COLLAPSE + 1.4))); gl.uniform2f(u.drift, dx * 0.35 + time * 0.0008, -dy * 0.45);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     u = use(STARS, starMesh, 4, 2);
-    gl.uniform2f(u.drift, -dx, dy); gl.uniform2f(u.hole, g.x, g.y); gl.uniform2f(u.mouse, mouse.x, mouse.y); gl.uniform1f(u.touch, mouse.touch);
+    const shiver = storm && wreck ? 0.0011 * mood().tremble : 0;
+    gl.uniform2f(u.drift, -dx + shiver * Math.sin(time * 67), dy + shiver * Math.sin(time * 79 + 2)); gl.uniform2f(u.hole, g.x, g.y); gl.uniform2f(u.mouse, mouse.x, mouse.y); gl.uniform1f(u.touch, mouse.touch);
     gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.time, time); gl.uniform1f(u.bend, birth < COLLAPSE && birth !== null ? 0 : g.size * g.hole * 2.1 + 3 * g.empty); gl.uniform1f(u.lit, birth === null ? 1 : smooth(birth, 0, 0.6));
-    const since = birth === null ? 0 : birth > COLLAPSE ? birth - COLLAPSE : Math.max(0, birth - NOVA);      // since the last blow
+    const quake = storm && wreck && storm.age > SMASH ? storm.age - SMASH : 0;      // the blow to the name shoves the stars too
+    const heart = quake ? wreck.last.at : [g.x, g.y]; gl.uniform2fv(u.heart, heart);
+    const since = quake || (birth === null ? 0 : birth > COLLAPSE ? birth - COLLAPSE : Math.max(0, birth - NOVA));      // since the last blow
     gl.uniform2f(u.wave, since * 1.7, since ? 0.09 * Math.exp(-1.6 * since) : 0); gl.uniform1f(u.grain, 1.3 * dpr);
-    gl.drawArrays(gl.POINTS, 0, starMesh.count);
+    gl.drawArrays(gl.POINTS, 0, starMesh.count >> 1);
+    if (g.half < 1){ if (g.half) gl.uniform1f(u.lit, 1 - g.half); gl.drawArrays(gl.POINTS, starMesh.count >> 1, starMesh.count - (starMesh.count >> 1)); }      // the snap takes half of these too
     if (g.empty){                                           // a few faint ones stay, very far away
       gl.uniform1f(u.bend, 0); gl.uniform1f(u.lit, 0.5 * smooth(g.empty, 0.8, 1) * smooth(blast.out, 1.2, 3));
       gl.drawArrays(gl.POINTS, 0, Math.round(starMesh.count * 0.08));
     }
-    if (!calm && !dive && !blast && birth === null) drawMeteors(dt);
+    const falling = !calm && !dive && !blast && birth === null;
+    if (falling && !storm) drawMeteors(dt);
     if (system > 0.004) drawSystem(cam, system, stop, g.feast);
     drawGalaxy(g);
     if (birth !== null) drawBirth(g, dt);
@@ -1134,17 +1289,20 @@
       gl.uniform2f(u.centre, g.x, g.y); gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.radius, g.size * g.hole); gl.uniform1f(u.full, 1.2 * Math.hypot(aspect, 1)); gl.uniform1f(u.time, time); gl.uniform1f(u.texel, 2 / H);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
+    if (storm && !dive && !blast){ const { dusk, glare, past } = mood(), at = wreck ? wreck.last.at : [0, 0]; if (dusk > 0 || glare[2]) air(use(AIR, screenMesh, 2), { x: at[0], y: at[1], dusk, glare, shock: wreck && past > 0 && past < 3 ? past : 0 }); }
+    if (falling && storm) drawMeteors(dt);                  // these are nearer than the galaxy
     if (view.moving){
       if (q > 0.69 && fresh !== old) drawSheet(sheets[1], g, 0, (q - 0.69) / 0.31);
       if (q < 0.64) drawSheet(sheets[0], g, q / 0.64, 1);
     }
     if (blast) drawBlast(g, dt);
     if (storm && !dive){
-      if (old !== document.getElementById('top') || view.moving) mend();
-      if ((storm.age += dt) > WHOLE + 0.1) told();
+      if (old !== first || view.moving) mend();
+      if ((storm.age += dt) > WHOLE + 0.5) told();
       if (wreck) drawWreck();
-      if (storm.age > WHOLE + 1) storm = null;
+      if (storm.age > WHOLE + 1.2) storm = null;
     } else mend();
+    if (dust){ dust.age += dt; drawDust(g); }
     if (!calm) drawFlying(g, dt);
   }
 
@@ -1152,7 +1310,7 @@
     draw,
     /* for secrets.js */
     hold(on){ pressed = on; },
-    explode(){ told(); mend(); storm = null; blast = { out: 0, back: null }; star = null; meteors = []; ball = clovers = null; pressed = false; },
+    explode(){ told(); mend(); storm = null; this.settle(); blast = { out: 0, back: null }; star = null; meteors = []; ball = clovers = null; pressed = false; },
     remake(){ blast.back = 0; },
     whole(){ blast = birth = null; },
     birth(){ birth = 0; return COLLAPSE + 0.5; },          // how long until a page can come out of it
@@ -1160,22 +1318,38 @@
     sign(lit){ sign = lit || calm ? 99 : 0; },              // lit: it was found on an earlier visit
     ball(){ ball = { age: 0 }; },
     shower(){                                               // every meteor runs away from one point in the sky; the nearer it passes, the longer, faster and brighter
-      if (storm) return;                                    // one at a time
+      if (storm || dust) return;                            // one at a time
       const from = [aspect * 0.42, 1.35], long = wide ? 1 : 0.75;
       const one = (when, near, more) => {
         const a = -Math.PI * some(0.04, 0.98), off = some(0.12, 0.5) + near * 0.35, way = [Math.cos(a), Math.sin(a)], far = (0.35 + off) * mix(0.7, 2.6, near) * long;
-        const life = some(0.5, 0.8) * mix(1.3, 0.85, near);
+        const life = more?.life || some(0.5, 0.8) * mix(1.3, 0.85, near);
         return { s: -when / life, life, drag: 1.3, tail: mix(0.45, 0.75, near), size: mix(0.0045, 0.0135, near), bright: mix(0.45, 1.19, near), green: Math.random() < 0.4 ? 0.9 : 0.25, from: way.map((v, k) => from[k] + v * off), path: way.map(v => v * far), ...more };
       };
-      /* wave after wave: when each comes, and how many. A breath before the great one, then the last few */
-      meteors = [[0.2, 6], [1.1, 14], [1.9, 28], [2.7, 46], [3.4, 68], [4, 92], [4.5, 110], [4.95, 66], [5.6, 12], [6.5, 36], [7.3, 36], [8.2, 18], [9.2, 7]].flatMap(([t, n]) =>
-        Array.from({ length: Math.round(n * (wide ? 1 : 0.5)) }, () => one(t + some(-0.4, 0.4) * (0.6 + t / 9), Math.random() ** mix(2.4, 1.1, smooth(t, 0, 4)))));
-      (wide ? [1.2, 2.5, 3.2, 3.8, 4.2, 4.6, 5, 7.4] : [1.4, 3, 4.1, 4.8, 7.4]).forEach((when, i) => {             // and fireballs, left and right by turns, that come apart
-        const a = -Math.PI * (i % 2 ? some(0.3, 0.46) : some(0.62, 0.86)), way = [Math.cos(a), Math.sin(a)];
-        meteors.push(one(when, 1, { life: some(0.95, 1.2), size: some(0.018, 0.025), bright: 1.7, green: 0.8, tail: 0.5, breaks: some(0.58, 0.72), from: way.map((v, k) => from[k] + v * 0.3), path: way.map(v => v * some(1.6, 2.2) * long) }));
-      });
+      /* wave after wave, each nearer and faster than the last; then a breath with an empty sky, the great one, and a few last ones */
+      meteors = [[0.3, 7], [1.2, 15], [2, 30], [2.8, 52], [3.45, 84], [4, 170]].flatMap(([t, n], i) =>
+        Array.from({ length: Math.round(n * (wide ? 1 : 0.5)) }, () => { const near = Math.random() ** mix(3, 0.95, i / 5), speed = mix(1.25, 0.8, i / 5), m = one((t + some(-0.4, 0.4)) / speed, near); m.life *= speed; return m; }))
+        .concat(Array.from({ length: 9 }, () => one(some(8.4, 11.5), 0.5 * Math.random())));
+      const fall = (when, more) => {
+        const a = -Math.PI * (Math.random() < 0.5 ? some(0.3, 0.46) : some(0.58, 0.88)), way = [Math.cos(a), Math.sin(a)];
+        meteors.push(one(when, 1, { from: way.map((v, k) => from[k] + v * 0.3), path: way.map(v => v * some(1.6, 2.2) * long), ...more }));
+      };
+      for (const when of wide ? [1.3, 2.2, 2.8, 3.2, 3.5, 3.75] : [1.5, 2.6, 3.2, 3.7]) fall(when, { life: some(0.95, 1.2), size: some(0.018, 0.026), bright: 1.7, green: 0.8, tail: 0.5, breaks: some(0.58, 0.72) });      // fireballs that come apart
+      for (let i = 0; i < (wide ? 22 : 10); i++) fall(some(3.3, 4.45), { life: some(0.34, 0.46), size: some(0.016, 0.03), bright: 1.15, tail: 0.9, drag: 1 });      // some rush past close by
       storm = { age: 0, told: false }; shatter(from);
     },
+    /* the page as two sheets, what stays and what goes, and the plan: when each letter goes. The light comes from the spot that was clicked */
+    snap(stays, goes, plan, spot){
+      this.sheet(0, stays); this.sheet(1, goes); this.sheet(3, plan);
+      const px = Math.max(1, Math.round(Math.max(dpr, Math.sqrt(canvas.width * canvas.height / 1.4e6)))), cols = Math.ceil(canvas.width / px), rows = Math.ceil(canvas.height / px), at = [];
+      const small = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); small.canvas.width = cols; small.canvas.height = rows;
+      small.drawImage(goes, 0, 0, canvas.width / px, canvas.height / px);
+      const ink = small.getImageData(0, 0, cols, rows).data;
+      for (let i = 0; i < cols * rows; i++) if (ink[i * 4 + 3]) at.push((i % cols + 0.5) * px / canvas.width, (Math.floor(i / cols) + 0.5) * px / canvas.height, Math.random(), Math.random(), Math.random(), Math.random());
+      dust = { age: 0, from: { x: ((spot.left + spot.width / 2) / W * 2 - 1) * aspect, y: 1 - (spot.top + spot.height / 2) / H * 2 }, px, grid: upload(at, 6) };
+    },
+    settle(){ if (dust){ gl.deleteBuffer(dust.grid.buffer); dust = null; } },
+    snapping: () => dust && dust.age < SETTLED,
+    raining: () => storm !== null,
     catchStar(x, y){                                        // is the shooting star at this spot on the screen? its last instant counts too, hands are slower than light
       const at = [(x / W * 2 - 1) * aspect, 1 - y / H * 2], reach = 2 * (wide ? 46 : 62) / H;
       if (!star || ![0, 0.05, 0.1, 0.15].some(ago => { const p = flown(star, star.s - ago); return Math.hypot(p[0] - at[0], p[1] - at[1]) < reach; })) return false;

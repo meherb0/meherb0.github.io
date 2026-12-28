@@ -43,7 +43,7 @@
   const paper = [0, 1].map(() => document.createElement('canvas').getContext('2d'));
   const range = document.createRange();
   const slant = el => { const note = el.closest('.note'); return note ? parseFloat(getComputedStyle(note).rotate) * Math.PI / 180 : 0; };      // only the sticky notes are tilted
-  function paint(page, c, only = page){                     // only: just this part of it
+  function paint(page, c, only = page, pick = () => true){   // only: just this part of it; pick: which boxes and letters
     const W = innerWidth, H = space.height(), scale = Math.min(devicePixelRatio, W > 900 ? 1.5 : 2);
     c.canvas.width = Math.round(W * scale); c.canvas.height = Math.round(H * scale); c.scale(scale, scale);
     const frame = page.getBoundingClientRect(), seen = r => r.bottom > frame.top && r.top < frame.bottom && r.width;
@@ -52,7 +52,7 @@
     while (walk.nextNode()){
       const n = walk.currentNode;
       if (n.nodeType === 1){
-        const r = n.getBoundingClientRect(); if (!seen(r)) continue;
+        const r = n.getBoundingClientRect(); if (!seen(r) || !pick(r, n)) continue;
         const s = getComputedStyle(n), side = k => parseFloat(s[`border${k}Width`]), top = side('Top'), bottom = side('Bottom');
         const round = s.borderTopLeftRadius === '50%';
         c.globalAlpha = +s.opacity;
@@ -86,7 +86,7 @@
           if (!n.data[i].trim()) continue;
           range.setStart(n, i); range.setEnd(n, i + 1);
           const r = range.getBoundingClientRect();
-          if (!seen(r)) continue;
+          if (!seen(r) || !pick(r, n.parentElement)) continue;
           if (!turn){ c.fillText(n.data[i], r.left, r.top + rise); continue; }
           c.save(); c.translate(r.left + r.width / 2, r.top + r.height / 2); c.rotate(turn);
           c.fillText(n.data[i], -c.measureText(n.data[i]).width / 2, (rise - fall) / 2); c.restore();
@@ -152,6 +152,29 @@
   }
   window.explosion = { explode, remake };                   // for secrets.js
 
+  /* ---------- the snap ----------
+     Half of what is on the page, letter by letter, turns to dust and comes back. Anything else you do
+     (turn the page, scroll, resize) puts the page back at once. */
+  let snapped = null;                                       // the scroll position while it lasts
+  function snap(word){
+    if (snapped !== null || way || sink || gone || space.raining()) return;
+    const page = pages[old], plan = document.createElement('canvas').getContext('2d'), fate = new Map([[word, { goes: true, when: 0 }]]), order = [], spot = word.getBoundingClientRect(), far = Math.hypot(innerWidth, space.height());
+    plan.canvas.width = Math.ceil(innerWidth / 4); plan.canvas.height = Math.ceil(space.height() / 4); plan.scale(0.25, 0.25);
+    const choose = (r, el) => {                             // a button or a note goes, or stays, as one. The word goes first, then the dust spreads from it
+      const whole = el.closest('.btn,.note,#snap'), away = Math.min(1, Math.hypot(r.left - spot.left, r.top - spot.top) / far);
+      const chosen = fate.get(whole) || { goes: Math.random() < 0.5, when: 0.2 + 0.66 * away + 0.14 * Math.random() };
+      if (whole) fate.set(whole, chosen);
+      if (chosen.goes){ const wind = plan.createLinearGradient(r.right, r.top, r.left, r.bottom), red = v => `rgb(${Math.round((chosen.when * 0.88 + v) * 255)},0,0)`;      // it wears away from the side the wind takes
+        wind.addColorStop(0, red(0)); wind.addColorStop(1, red(0.12)); plan.fillStyle = wind; plan.fillRect(r.left - 1, r.top - 1, r.width + 2, r.height + 2); }
+      order.push(chosen.goes); return !chosen.goes;
+    };
+    const stays = paint(page, paper[0], page, choose); let i = 0;
+    space.snap(stays, paint(page, paper[1], page, () => order[i++]), plan.canvas, spot);
+    snapped = page.scrollTop; root.classList.add('dust');
+  }
+  function settle(){ snapped = null; root.classList.remove('dust'); space.settle(); dispatchEvent(new Event('settled')); }
+  window.snap = snap;                                       // for secrets.js
+
   /* ---------- into the black hole and back out ----------
      The page and its hole grow together, as if you flew at them, until the hole is all there is.
      The address says which side you are on, so the browser's back button is a way out too. */
@@ -215,6 +238,7 @@
     }
     if (sink && !calm) dive(dt);
     if (wait && (wait -= dt) <= 0) restore();
+    if (snapped !== null && (way || sink || gone || !space.snapping() || pages[old].scrollTop !== snapped)) settle();
     space.draw({ dive: deep, old: pages[old], fresh: pages[fresh], depth: old + (fresh - old) * q, q, moving: !!way }, dt);
     requestAnimationFrame(frame);
   }
@@ -277,6 +301,7 @@
   addEventListener('hashchange', () => location.hash === '#inside' ? enter() : go(at()));
   addEventListener('resize', () => {
     if (way) rest(here());                                  // the painted sheets no longer fit
+    if (snapped !== null) settle();
     if (sink && space){ aim(); pose(); }
   });
 
