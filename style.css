@@ -105,6 +105,7 @@ nav{position:fixed;inset:0 0 auto;z-index:10;height:var(--nav);padding:0 var(--p
 /* ============ home ============ */
 #top{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #top .hole{width:min(54vw,92svh);right:4vw;top:calc(36svh - var(--nav));translate:0 -50%}
+.sign{position:absolute;left:22vw;top:calc(13.5svh - var(--nav));width:min(17vw,29svh);aspect-ratio:2}      /* where the constellation hangs once every secret is found */
 .hero-role{font-weight:600;line-height:1.35}
 /* the hole is a way in: a round tap area over it, and the sign with its arrow, which stays put when the hole moves */
 .enter>*{translate:calc(var(--x)*-1) calc(var(--y)*-1)}
@@ -310,7 +311,8 @@ main,#universe{transition:opacity .5s}
   .next{margin-top:36px}
   .hole{width:86px;right:22px;top:6px}
   #top .hole{width:min(118vw,64svh);right:auto;left:55%;top:25svh;translate:-50% -50%}
-  h1{font-size:min(17.4vw,17svh)}
+  h1{position:relative;font-size:min(17.4vw,17svh)}
+  .sign{left:3.75em;top:-.1em;width:1.2em}                /* beside the first line of the name */
   .enter{inset:33%}
   /* measured from the top of the page, which is 25svh above the hole */
   .enter span{left:auto;right:-51%;top:calc(50% + 26px - 25svh);font-size:1rem}

@@ -104,7 +104,7 @@
   /* ---------- changing page ---------- */
   function show(){ pages.forEach((p, i) => p.classList.toggle('on', !way && i === old && (!gone || calm))); }
   function rest(i){                                         // a page has arrived
-    old = fresh = i; q = 0; way = 0; haste = 1;
+    old = fresh = i; q = 0; way = 0; haste = hurry = 1;
     show(); mark(); pages[i].focus({ preventScroll: true });
     if (waiting !== null){ const next = waiting; waiting = null; go(next); }
   }
@@ -130,7 +130,7 @@
      It takes the page with it. The page comes back out of the hole once that is made again: with the
      button in the message, with Escape, or by going to any page. */
   const root = document.documentElement, main = document.querySelector('main');
-  let gone = false, wait = 0;                               // wait: seconds until the new hole is ready
+  let gone = false, wait = 0, hurry = 1;                    // wait: seconds until the new hole is ready
   function explode(){
     if (way) rest(here());
     gone = main.inert = true; root.classList.add('gone');
@@ -146,7 +146,7 @@
   function restore(){ gone = main.inert = false; wait = 0; root.classList.remove('gone'); calm ? rest(old) : unwind(); }
   function unwind(){                                        // the page comes out of the black hole
     space.sheet(0, paint(pages[old], paper[0]));
-    q = 0.64; way = -1; haste = 0.75; mark();
+    q = 0.64; way = -1; haste = space.newborn() ? 0.5 : 0.75; mark();
   }
   window.explosion = { explode, remake };                   // for secrets.js
 
@@ -206,7 +206,7 @@
 
   let last = 0;
   function frame(ms){
-    const dt = Math.min(0.05, Math.max(0.001, (ms - last) / 1000)); last = ms;
+    const dt = Math.min(0.05, Math.max(0.001, (ms - last) / 1000)) * hurry; last = ms;
     if (way){
       q += way * haste * dt / SECONDS;
       if (q >= 1 || q <= 0) rest(q >= 1 ? fresh : old);
@@ -278,12 +278,18 @@
     if (sink && space){ aim(); pose(); }
   });
 
-  /* ---------- opening: once the font is here, the page unwinds out of the black hole ---------- */
-  document.documentElement.classList.add('paged');
+  /* ---------- opening ----------
+     Once the font is here, the page unwinds out of the black hole. The first time in a visit, the name
+     page shows that hole being born first; any click, key or scroll hurries it along. */
+  function visited(){                                       // private windows may refuse to remember
+    try { const been = sessionStorage.getItem('visited'); sessionStorage.setItem('visited', 1); return been; } catch {}
+  }
   old = fresh = at();
-  if (space) requestAnimationFrame(frame);
+  const birth = !calm && !old && location.hash !== '#inside' && !visited();
   document.fonts.load('700 16px Archivo').finally(() => {
-    if (calm) return rest(old);
-    unwind();
+    if (space) requestAnimationFrame(frame);
+    if (!birth) return restore();
+    gone = main.inert = true; wait = 2; space.birth();
+    ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(n => addEventListener(n, () => { if (wait || way) hurry = 5; }, { once: true, passive: true }));
   });
 })();

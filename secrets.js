@@ -1,13 +1,15 @@
 /* ============ four secrets ============
    The ball: press 0, or tap the MB logo five times. A shooting star: catch one. The meteor shower: click
    the name. The explosion: hold the black hole on the first page for three seconds.
+   All four together light up a constellation on the first page, and it stays.
    universe.js draws them; this file listens, counts and says well done. */
 (function(){
   const root = document.documentElement, space = window.space;
   const still = !space || matchMedia('(prefers-reduced-motion: reduce)').matches, ALL = still ? 3 : 4;      // a still sky has no shooting stars
-  const box = document.querySelector('.found'), hole = document.querySelector('.enter');
+  const box = document.querySelector('.found'), hole = document.querySelector('.enter'), top = document.getElementById('top');
   let found = [], closing, after = false;                   // after: the explosion has left only the message
   try { found = JSON.parse(localStorage.getItem('secrets')) || []; } catch {}      // private windows may refuse to remember
+  if (found.length >= ALL) space?.sign(true);
 
   function find(secret){
     const isNew = !found.includes(secret);
@@ -15,11 +17,13 @@
       found.push(secret);
       try { localStorage.setItem('secrets', JSON.stringify(found)); } catch {}
     }
-    if (exploding && !after) return;                        // the explosion's own message is on its way
     const all = found.length >= ALL;
+    if (isNew && all) space?.sign();
+    if (exploding && !after) return;                        // the explosion's own message is on its way
     box.classList.toggle('after', after); box.classList.add('on');
     box.innerHTML = all ? '<b>Congrats, you found all my secrets!</b><span>Good luck on your journey.</span>'
       : `<b>${isNew ? 'Congrats! You unlocked one of my secrets.' : 'You already found this one.'}</b><span>I wonder if there are more secrets...</span>`;
+    if (isNew && all && !top.classList.contains('on') && !after) box.insertAdjacentHTML('beforeend', '<span>Now go home and look up.</span>');
     box.insertAdjacentHTML('beforeend', `<small>${found.length} of ${ALL}</small>`);
     clearTimeout(closing);
     if (!after){ closing = setTimeout(close, 7000); return; }
@@ -31,7 +35,7 @@
   box.addEventListener('click', () => { if (!after) close(); });
 
   /* ---------- the ball ---------- */
-  const shoot = () => { if (exploding) return; space?.ball(); setTimeout(find, still ? 0 : 1900, 'ball'); };
+  const shoot = () => { if (root.classList.contains('gone')) return; space?.ball(); setTimeout(find, still ? 0 : 1900, 'ball'); };
   addEventListener('keydown', e => { if (e.key === '0' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) shoot(); });
   let taps = 0, tapped = 0;
   document.querySelectorAll('nav a[href="#top"]').forEach(a => a.addEventListener('click', () => {      // the logo, and Home, which stands in for it on the smallest phones

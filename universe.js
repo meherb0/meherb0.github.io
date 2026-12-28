@@ -69,10 +69,13 @@
 
   const STARS = build(`
     attribute vec4 p; attribute vec2 a;
-    uniform vec2 drift, hole, mouse; uniform float aspect, time, bend, touch, grain, lit;
+    uniform vec2 drift, hole, mouse; uniform float aspect, time, bend, touch, grain, lit, gather;
     varying vec3 tint; varying float alpha; ${LENS}
     void main(){
       vec2 at = (fract(p.xy + drift * p.z) * 2.2 - 1.1) * vec2(aspect, 1.0);
+      vec2 d = at - hole;                                   /* at the birth they all fall into one point, the near ones first */
+      float in_ = pow(clamp(gather * 1.45 - 0.16 * length(d), 0.0, 1.0), 3.0), turn = 1.9 * in_;
+      at = hole + (1.0 - in_) * vec2(d.x * cos(turn) - d.y * sin(turn), d.x * sin(turn) + d.y * cos(turn));
       at = lens(lens(at, hole, bend), mouse, touch);
       tint = mix(vec3(0.62, 0.9, 0.74), vec3(1.0), smoothstep(0.0, 0.35, a.y));
       alpha = (0.72 + 0.28 * sin(time * (0.6 + p.w * 1.7) + p.w * 40.0)) * mix(0.45, 1.0, p.z) * lit;
@@ -326,6 +329,33 @@
     varying vec2 uv; varying float alpha, heat; uniform sampler2D page;
     void main(){ vec4 c = texture2D(page, uv); gl_FragColor = vec4(mix(c.rgb, vec3(0.85, 1.0, 0.92) * c.a, heat * 0.7), c.a) * alpha; }`, ['p', 'a']);
 
+  /* the constellation: lines that grow from star to star, and the stars. Both know when they light up */
+  const LINES = build(`
+    attribute vec3 p; attribute vec4 a; uniform vec2 centre; uniform float aspect, size, age, thick; varying vec2 q; varying float grown;
+    void main(){
+      vec2 from = centre + a.xy * size, to = centre + a.zw * size, d = normalize(to - from);
+      q = p.xy; grown = clamp((age - p.z) / 0.5, 0.0, 1.0);
+      gl_Position = vec4((mix(from, to, p.x) + vec2(-d.y, d.x) * p.y * thick) / vec2(aspect, 1.0), 0.0, 1.0);
+    }`, `
+    varying vec2 q; varying float grown; uniform float alpha;
+    void main(){
+      float s = q.y * q.y, a = (exp(-s * 70.0) * 0.85 + exp(-s * 6.0) * 0.2 * (1.0 - s)) * smoothstep(grown, grown - 0.06, q.x) * step(0.001, grown) * alpha;
+      gl_FragColor = vec4(mix(vec3(0.3, 0.95, 0.6), vec3(0.85, 1.0, 0.92), exp(-s * 70.0)) * a, a);
+    }`, ['p', 'a']);
+  const LIGHTS = build(`
+    attribute vec4 p; uniform vec2 centre; uniform float aspect, size, age, time, grain, alpha; varying float light, big;
+    void main(){
+      float t = age - p.w; big = step(1.5, p.z);
+      light = alpha * smoothstep(0.0, 0.12, t) * (0.85 + 0.15 * sin(time * 2.1 + p.x * 9.0)) * (1.0 + 1.3 * exp(-max(0.0, t) * 2.6));
+      gl_Position = vec4((centre + p.xy * size) / vec2(aspect, 1.0), 0.0, 1.0); gl_PointSize = grain * p.z * 9.0;
+    }`, `
+    varying float light, big;
+    void main(){
+      vec2 s = abs(gl_PointCoord - 0.5) * 2.0; float r = length(s);
+      float a = exp(-r * r * 60.0) * 1.3 + exp(-r * 5.0) * 0.3 + big * (exp(-s.x * 5.0 - s.y * 48.0) + exp(-s.y * 5.0 - s.x * 48.0)) * 0.7;
+      a = 1.0 - exp(-1.5 * a * light * smoothstep(1.0, 0.5, r));
+      gl_FragColor = vec4(mix(vec3(0.3, 0.98, 0.6), vec3(1.0), smoothstep(0.25, 0.8, a)) * a, a);
+    }`, ['p']);
   /* a puff of sparks */
   const SPARKS = build(`
     attribute vec4 p; uniform vec2 centre; uniform float aspect, age, reach, grain; varying vec3 tint; varying float alpha;
@@ -537,6 +567,12 @@
   const dust = upload(Array.from({ length: 110 }, () => [rnd() * TAU, 0.25 + rnd() * 0.75, 0.5 + rnd(), rnd()]).flat(), 4);
 
   const bunch = upload(Array.from({ length: 24 }, (_, i) => { const a = [0.1 + 0.86 * i / 23, i % 2 ? rnd() * 0.4 : 0.6 + rnd() * 0.4, rnd()]; return [[-1, -1], [1, -1], [-1, 1], [1, -1], [1, 1], [-1, 1]].map(p => [...p, ...a]); }).flat(2), 5);
+  /* MB, drawn the way star maps do. The first four stars stand for the four secrets; every line starts at a star that is already lit */
+  const SIGN = [[-0.9, 0.46, 0.8], [-0.02, -0.44, 1.02], [0.36, 0.5, 1.24], [0.96, -0.16, 1.46], [-0.98, -0.48], [-0.5, -0.12], [-0.1, 0.48], [0.38, 0.05], [0.35, -0.47], [0.74, 0.42], [0.86, 0.22], [0.76, -0.44]];
+  const links = [[0, 4, 1.8], [0, 5, 1.8], [1, 6, 1.9], [6, 5, 2.4], [2, 7, 2], [2, 9, 2], [3, 7, 2.1], [3, 11, 2.1], [7, 8, 2.5], [9, 10, 2.5], [10, 7, 3], [11, 8, 2.6]];
+  const signLines = upload(links.flatMap(([a, b, when]) => [[0, -1], [1, -1], [0, 1], [1, -1], [1, 1], [0, 1]].map(p => [...p, when, ...SIGN[a].slice(0, 2), ...SIGN[b].slice(0, 2)])).flat(), 7);
+  const signStars = upload(SIGN.flatMap(([x, y, when], i) => [x, y, i < 4 ? 2 : 0.9, when ?? Math.min(...links.filter(l => l[1] === i).map(l => l[2] + 0.45))]), 4);
+
   const splinters = upload(Array.from({ length: phone ? 1000 : 2200 }, () => { const s = [rnd() * TAU, 0.08 + Math.pow(rnd(), 1.4) * 0.92, rnd()]; return [...s, 0, ...s, 1]; }).flat(), 4);
   const CUT = phone ? [38, 76] : [88, 54], pieces = upload(Array.from({ length: CUT[0] * CUT[1] }, (_, i) => {
     const x = i % CUT[0], y = Math.floor(i / CUT[0]);
@@ -548,6 +584,7 @@
   const lean = { x: 0, y: 0, tx: 0, ty: 0 }, mouse = { x: 9, y: 9, touch: 0, on: 0 };
   const chase = { box: null, x: 0, y: 0, near: 0, tilt: 0, roll: 0 };             // how the hole follows the mouse: its box on the page, how far it has come, how it leans
   let star = null, nextStar = 14, meteors = [], ball = null, clovers = null, sparks = null, pressed = false, held = 0;     // held: 0 to 1 while someone holds the hole down
+  let birth = null, sign = null;                            // the birth of the hole, and the constellation: seconds since each began
   let blast = null;                                         // the explosion: seconds since it went off, and since it was asked back (null until then)
 
   function resize(){                                       // checked every frame
@@ -597,7 +634,7 @@
     g.x += held * held * 0.011 * Math.sin(time * 41); g.y += held * held * 0.011 * Math.sin(time * 53);
     g.hole *= 1 - 0.3 * held;
     /* the explosion throws everything out, and leaves nothing; asked back, it all falls in and the ring lights again */
-    Object.assign(g, { white: 0, fling: 0, disk: 1, swarm: 1, empty: 0 });
+    Object.assign(g, { white: 0, fling: 0, disk: 1, swarm: 1, empty: 0, zoom: 1 });
     if (blast?.back === null){
       const t = blast.out;
       Object.assign(g, { white: smooth(t, 0, 0.3), fling: 7 * (1 - Math.exp(-1.4 * Math.max(0, t - 0.1))), disk: 1 - smooth(t, 0.4, 1.1), swarm: 1 - smooth(t, 0.9, 2.2), empty: smooth(t, 0.12, 1.5) });
@@ -605,6 +642,13 @@
       const t = blast.back;
       Object.assign(g, { fling: 7 * (1 - smooth(t, 0, 1.9)) ** 2, disk: smooth(t, 1, 1.9), swarm: smooth(t, 0, 0.7), empty: 1 - smooth(t, 0.3, 2.1) });
       g.hole *= mix(0.05, 1, smooth(t, 1.1, 2)); g.flare += 3 * smooth(t, 1.2, 1.9) * (1 - smooth(t, 1.9, 3));
+    }
+    /* the birth: everything falls into one point, the point flares, and the galaxy winds open out of it */
+    if (birth !== null){
+      const t = birth;
+      g.zoom = t < 1.45 ? mix(1, 0.03, smooth(t, 0.5, 1.4)) : mix(0.03, 1, 1 - (1 - clamp((t - 1.45) / 1.5)) ** 3);
+      Object.assign(g, { size: g.size * g.zoom, white: smooth(t, 1.1, 1.45) * (1 - smooth(t, 1.5, 2.3)), fling: 5 * (1 - smooth(t, 0.2, 1.4)), disk: smooth(t, 1.1, 1.35), swarm: smooth(t, 0.1, 0.6) });
+      g.flare += 2.5 * smooth(t, 1.45, 1.8) * (1 - smooth(t, 2, 3.2));
     }
     return g;
   }
@@ -683,7 +727,7 @@
   function drawGalaxy(g){
     const ct = Math.cos(g.tilt), st = Math.sin(g.tilt), cr = Math.cos(g.roll), sr = Math.sin(g.roll);
     const e1 = [cr, sr, 0], e2 = [-sr * ct, cr * ct, -st], e3 = [sr * st, -cr * st, -ct];
-    const px = g.size * H / 2 * dpr, reach = px * (1.75 + 12 * g.white);
+    const px = g.size * H / 2 * dpr, full = px / g.zoom, reach = px * (1.75 + 12 * g.white);
     const cx = (g.x / aspect + 1) * canvas.width / 2, cy = (g.y + 1) * canvas.height / 2;
 
     gl.enable(gl.SCISSOR_TEST);
@@ -697,8 +741,8 @@
 
     u = use(SWARM, swarmMesh, 4, 2);
     gl.uniform2f(u.centre, g.x, g.y); gl.uniform3fv(u.e1, e1); gl.uniform3fv(u.e2, e2); gl.uniform3fv(u.e3, e3); gl.uniform2f(u.mouse, mouse.x, mouse.y);
-    for (const [k, v] of Object.entries({ aspect, size: g.size, spin, flow, inner: g.hole * 2.4, thrown: g.fling, touch: mouse.touch, alpha_: g.swarm, grain: clamp(px * 0.0068, 1.15, 16 * dpr) })) gl.uniform1f(u[k], v);
-    gl.drawArrays(gl.POINTS, 0, Math.round(swarmMesh.count * clamp(px / 480, 0.05, 1)));
+    for (const [k, v] of Object.entries({ aspect, size: g.size, spin, flow, inner: g.hole * 2.4, thrown: g.fling, touch: mouse.touch, alpha_: g.swarm, grain: clamp(full * 0.0068, 1.15, 16 * dpr) })) gl.uniform1f(u[k], v);
+    gl.drawArrays(gl.POINTS, 0, Math.round(swarmMesh.count * clamp(full / 480, 0.05, 1)));
   }
 
   function drawSheet(texture, g, fall, land){
@@ -755,8 +799,36 @@
     meteors = meteors.filter(m => m.s < (m.bright > 1.2 ? 1 + 1.5 / m.life : 1)).concat(born);
   }
 
+  const setAt = (u, g, all) => { gl.uniform2f(u.centre, g.x, g.y); for (const [k, v] of Object.entries({ aspect, ...all })) gl.uniform1f(u[k], v); };
+  const reachOf = g => Math.hypot(Math.abs(g.x) + aspect, Math.abs(g.y) + 1);      // from the hole to the farthest corner
+  function drawStreaks(g, age, falling, light){
+    setAt(use(STREAKS, splinters, 4), g, { age, reach: reachOf(g), stretch: falling ? -0.09 : 0.1, swirl: falling ? 0.75 : 0, light });
+    gl.drawArrays(gl.LINES, 0, splinters.count);
+  }
+  function drawBirth(g, dt){
+    const t = birth, light = smooth(t, 0.2, 0.7) * (1 - smooth(t, 1.25, 1.45)) * 0.9;
+    if (light) drawStreaks(g, 1.9 * (1 - smooth(t, 0.3, 1.4)) + 0.01, true, light);
+    if (t < 1.45 && t + dt >= 1.45) sparks = { age: 0, at: [g.x, g.y], reach: 1.1 };
+    if ((birth += dt) > 3.4) birth = null;
+  }
+  /* four lights leave the hole, one for each secret; the lines join them */
+  function drawSign(g, dt, seen, rest){
+    const { x, y, size } = spot(document.querySelector('.sign')), at = { x: x + lean.x * 0.008, y: y - lean.y * 0.008 }, across = size * H;
+    if (!calm) SIGN.slice(0, 4).forEach(([sx, sy, when]) => {
+      const s = (sign - when) / 0.8 + 1;
+      if (s <= 0 || s >= 1.35) return;
+      const to = [at.x + sx * size, at.y + sy * size], from = [g.x, g.y], path = to.map((v, k) => v - from[k]);
+      const fly = v => { const e = 1 - (1 - clamp(v)) ** 2, arc = 0.16 * Math.sin(Math.PI * e); return [from[0] + path[0] * e + path[1] * arc, from[1] + path[1] * e - path[0] * arc]; };
+      drawMeteor(fly(s), fly(s - 0.35), { size: wide ? 0.012 : 0.01 }, 1.3 * smooth(s, 0, 0.2) * (1 - smooth(s, 1, 1.35)), 0.7, 0.5);
+    });
+    const pulse = smooth(sign, 3.3, 3.6) * (1 - smooth(sign, 3.6, 5.2)), alpha = seen * mix(1, 0.62, smooth(sign, 3.6, 5.5));
+    setAt(use(LINES, signLines, 3, 4), at, { size, age: sign, thick: Math.max(14, across * 0.1) / H, alpha: alpha * (0.75 + 1.2 * pulse) }); gl.drawArrays(gl.TRIANGLES, 0, signLines.count);
+    setAt(use(LIGHTS, signStars, 4), at, { size, age: sign, time, grain: Math.max(1.6, across * 0.012) * dpr, alpha: alpha * (1.15 + 1.2 * pulse) }); gl.drawArrays(gl.POINTS, 0, signStars.count);
+    if (rest) sign += dt;
+  }
+
   function drawBlast(g, dt){
-    const reach = Math.hypot(Math.abs(g.x) + aspect, Math.abs(g.y) + 1), { out, back } = blast, set = (u, all) => { gl.uniform2f(u.centre, g.x, g.y); for (const [k, v] of Object.entries({ aspect, ...all })) gl.uniform1f(u[k], v); };
+    const reach = reachOf(g), { out, back } = blast, set = (u, all) => setAt(u, g, all);
     if (back === null && out < 5){
       set(use(BLAST, screenMesh, 2), { age: out, reach }); gl.drawArrays(gl.TRIANGLES, 0, 3);
       const u = use(SHARDS, pieces, 2, 2); set(u, { age: out });
@@ -764,10 +836,7 @@
       gl.drawArrays(gl.TRIANGLES, 0, pieces.count);
     }
     const t = back === null ? out - 0.08 : 1.9 * (1 - smooth(back, 0, 1.7)), light = back === null ? smooth(out, 0.08, 0.25) * (1 - smooth(out, 0.8, 2.4)) : smooth(back, 0.05, 0.5) * (1 - smooth(back, 1.5, 1.8));
-    if (light && t > 0){
-      set(use(STREAKS, splinters, 4), { age: t, reach, stretch: back === null ? 0.1 : -0.09, swirl: back === null ? 0 : 0.75, light });
-      gl.drawArrays(gl.LINES, 0, splinters.count);
-    }
+    if (light && t > 0) drawStreaks(g, t, back !== null, light);
     blast.out += dt;
     if (back !== null && (blast.back += dt) > 3) blast = null;
   }
@@ -820,19 +889,26 @@
     const dx = cam.yaw * 0.3 * system + lean.x * 0.012, dy = view.depth * 0.13 - lean.y * 0.012;
 
     let u = use(SKY, screenMesh, 2);
-    gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.lit, 1 - 0.75 * g.empty); gl.uniform2f(u.drift, dx * 0.35 + time * 0.0008, -dy * 0.45);
+    gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.lit, (1 - 0.75 * g.empty) * (birth === null ? 1 : smooth(birth, 1.5, 2.9))); gl.uniform2f(u.drift, dx * 0.35 + time * 0.0008, -dy * 0.45);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     u = use(STARS, starMesh, 4, 2);
     gl.uniform2f(u.drift, -dx, dy); gl.uniform2f(u.hole, g.x, g.y); gl.uniform2f(u.mouse, mouse.x, mouse.y); gl.uniform1f(u.touch, mouse.touch);
-    gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.time, time); gl.uniform1f(u.bend, g.size * g.hole * 2.1 + 3 * g.empty); gl.uniform1f(u.lit, 1); gl.uniform1f(u.grain, 1.3 * dpr);
+    gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.time, time); gl.uniform1f(u.bend, g.size * g.hole * 2.1 + 3 * g.empty);
+    const falling = birth !== null && birth < 1.45;
+    gl.uniform1f(u.gather, falling ? smooth(birth, 0.45, 1.4) : 0); gl.uniform1f(u.lit, birth === null ? 1 : falling ? smooth(birth, 0, 0.45) : smooth(birth, 1.7, 3)); gl.uniform1f(u.grain, 1.3 * dpr);
     gl.drawArrays(gl.POINTS, 0, starMesh.count);
     if (g.empty){                                           // a few faint ones stay, very far away
       gl.uniform1f(u.bend, 0); gl.uniform1f(u.lit, 0.5 * smooth(g.empty, 0.8, 1) * smooth(blast.out, 1.2, 3));
       gl.drawArrays(gl.POINTS, 0, Math.round(starMesh.count * 0.08));
     }
-    if (!calm && !dive && !blast) drawMeteors(dt);
+    if (!calm && !dive && !blast && birth === null) drawMeteors(dt);
     if (system > 0.004) drawSystem(cam, system, stop, g.feast);
     drawGalaxy(g);
+    if (birth !== null) drawBirth(g, dt);
+    if (sign !== null){                                     // it belongs to the first page, and waits for that to be at rest
+      const top = document.getElementById('top'), seen = Math.max(old === top ? 1 - smooth(q, 0, 0.15) : 0, fresh === top ? smooth(q, 0.85, 1) : 0) * (1 - smooth(dive, 0, 0.1)) * (blast ? smooth(blast.back ?? 0, 2.4, 3) : 1);
+      if (seen) drawSign(g, dt, seen, !view.moving && !dive && !blast && birth === null);
+    }
     if (dive){
       u = use(INSIDE, screenMesh, 2);
       gl.uniform2f(u.centre, g.x, g.y); gl.uniform1f(u.aspect, aspect); gl.uniform1f(u.radius, g.size * g.hole); gl.uniform1f(u.full, 1.2 * Math.hypot(aspect, 1)); gl.uniform1f(u.time, time); gl.uniform1f(u.texel, 2 / H);
@@ -852,7 +928,10 @@
     hold(on){ pressed = on; },
     explode(){ blast = { out: 0, back: null }; star = null; meteors = []; ball = clovers = null; pressed = false; },
     remake(){ blast.back = 0; },
-    whole(){ blast = null; },
+    whole(){ blast = birth = null; },
+    birth(){ birth = 0; },
+    newborn: () => birth !== null,
+    sign(lit){ sign = lit || calm ? 99 : 0; },              // lit: it was found on an earlier visit
     ball(){ ball = { age: 0 }; },
     shower(){                                               // every meteor runs away from one point in the sky; the nearer it passes, the longer, faster and brighter
       const from = [aspect * 0.12, 1.3], long = wide ? 1 : 0.75;
